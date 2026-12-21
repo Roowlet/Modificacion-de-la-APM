@@ -1,0 +1,183 @@
+<section class="flex flex-col gap-siaf-md">
+  <div class="flex flex-col gap-siaf-md lg:flex-row lg:gap-siaf-lg">
+    <!-- ── Árbol lateral (Gastos / Anexos): siaf-list como tarjetas (borde + 8px de separación) ── -->
+    <aside class="shrink-0 lg:w-[300px] lg:px-siaf-md">
+      <siaf-list
+        class="block [&_ul]:gap-siaf-xs"
+        [items]="listItems"
+        [selectable]="true"
+        [outlined]="true"
+        [selectedId]="nodoActivo()"
+        ariaLabel="Estructura de gastos"
+        (selectedIdChange)="nodoActivo.set($event)"
+      />
+    </aside>
+
+    <!-- ── Contenido: título + buscador + grilla + paginación ── -->
+    <div class="flex min-w-0 flex-1 flex-col gap-siaf-md">
+      <!-- El título va aquí, sobre el buscador (no como cabecera de toda la tarjeta), como en el diseño -->
+      <h2 class="m-0 flex min-h-10 items-center text-base font-bold uppercase tracking-[0.02px] text-text">
+        Registro de estructura de gastos
+      </h2>
+
+      <!-- Buscador del kit: campo con lupa + Filtrar + Más opciones -->
+      <siaf-form-table-search placeholder="Buscar" />
+
+      <!-- Grilla multianual: marco con esquinas redondeadas + scroll interno (barra o arrastre con el mouse) -->
+      <div class="eg-frame">
+        <div
+          class="eg-scroll"
+          [class.eg-dragging]="arrastrando()"
+          (pointerdown)="iniciarArrastre($event)"
+          (pointermove)="moverArrastre($event)"
+          (pointerup)="terminarArrastre($event)"
+          (pointercancel)="terminarArrastre($event)"
+          (pointerleave)="terminarArrastre($event)"
+        >
+          <table class="eg-table">
+          <thead>
+            <!-- Fila 1: grupos -->
+            <tr>
+              <th class="eg-th" [style.minWidth.px]="180">Clasificador fuente de financiamiento</th>
+              <th rowspan="2" class="eg-th" [style.minWidth.px]="140">Categoría del gasto</th>
+              <th class="eg-th" [style.minWidth.px]="220">Clasificador objeto del gasto</th>
+              <th colspan="3" class="eg-th eg-th--group">Asignación presupuestaria</th>
+              <th rowspan="2" class="eg-th" [style.width.px]="350" [style.minWidth.px]="350" [style.maxWidth.px]="350">Tipo de modificación</th>
+              <th colspan="3" class="eg-th eg-th--group">Ajuste de la entidad/pliego</th>
+              <th colspan="3" class="eg-th eg-th--group">Monto ajustado de la entidad/pliego</th>
+              <th rowspan="2" class="eg-th" [style.minWidth.px]="88"><span class="sr-only">Acciones</span></th>
+            </tr>
+            <!-- Fila 2: columnas por año -->
+            <tr>
+              <th class="eg-th" [style.minWidth.px]="180">Fuente de financiamiento</th>
+              <th class="eg-th" [style.minWidth.px]="220">Genérica</th>
+              @for (anio of anios; track anio) {
+                <th class="eg-th eg-th--year" [style.minWidth.px]="140">{{ anio }}</th>
+              }
+              @for (anio of anios; track anio) {
+                <th class="eg-th eg-th--year" [style.minWidth.px]="120">{{ anio }}</th>
+              }
+              @for (anio of anios; track anio) {
+                <th class="eg-th eg-th--year" [style.minWidth.px]="120">{{ anio }}</th>
+              }
+            </tr>
+          </thead>
+
+          <tbody>
+            @for (fila of filas(); track $index; let f = $index) {
+              <tr>
+                <!-- Clasificación: texto fijo en las filas del diseño; selects en las filas agregadas -->
+                @if (fila.esNueva) {
+                  <td class="eg-td" [style.minWidth.px]="180">
+                    <siaf-input class="block w-full" type="select" placeholder="Fuente de financiamiento" [options]="fuenteOptions" [value]="fila.fuente" (valueChange)="onClasificacionChange(f, 'fuente', $event)" />
+                  </td>
+                  <td class="eg-td" [style.minWidth.px]="140">
+                    <siaf-input class="block w-full" type="select" placeholder="Categoría del gasto" [options]="categoriaOptions" [value]="fila.categoria" (valueChange)="onClasificacionChange(f, 'categoria', $event)" />
+                  </td>
+                  <td class="eg-td" [style.minWidth.px]="220">
+                    <siaf-input class="block w-full" type="select" placeholder="Genérica" [options]="genericaOptions" [value]="fila.generica" (valueChange)="onClasificacionChange(f, 'generica', $event)" />
+                  </td>
+                } @else {
+                  <td class="eg-td" [style.minWidth.px]="180">{{ fila.fuente }}</td>
+                  <td class="eg-td" [style.minWidth.px]="140">{{ fila.categoria }}</td>
+                  <td class="eg-td" [style.minWidth.px]="220">{{ fila.generica }}</td>
+                }
+                @for (anio of anios; track anio; let i = $index) {
+                  <td class="eg-td eg-num" [style.minWidth.px]="140">{{ formatoMonto(fila.asignacion[i]) }}</td>
+                }
+                <!-- Tipo de modificación: select del kit con ancho fijo (el valor largo se corta con «…» + tooltip) -->
+                <td class="eg-td" [style.width.px]="350" [style.minWidth.px]="350" [style.maxWidth.px]="350">
+                  <div class="w-[318px]">
+                    <siaf-input
+                      class="block w-full"
+                      type="select"
+                      placeholder="Tipo de modificación"
+                      [options]="tipoOptions"
+                      [value]="tipoDeFila(f)"
+                      (valueChange)="onTipoChange(f, $event)"
+                    />
+                  </div>
+                </td>
+                <!-- Ajuste de la entidad/pliego: habilitado solo si la fila tiene tipo elegido; con semaforización por signo -->
+                @for (anio of anios; track anio; let i = $index) {
+                  <td
+                    class="eg-td"
+                    [class.eg-ajuste--pos]="signoAjuste(f, i) === 'eg-ajuste--pos'"
+                    [class.eg-ajuste--neg]="signoAjuste(f, i) === 'eg-ajuste--neg'"
+                    [style.minWidth.px]="120"
+                  >
+                    <siaf-input
+                      class="block w-full"
+                      type="text"
+                      placeholder="0.00"
+                      [disabled]="!ajusteHabilitado(f)"
+                      [value]="ajusteTexto(f, i)"
+                      (valueChange)="onAjusteChange(f, i, $event)"
+                      (focusout)="onAjusteBlur(f, i)"
+                    />
+                  </td>
+                }
+                <!-- Monto ajustado: vacío hasta confirmar la fila (check) -->
+                @for (anio of anios; track anio; let i = $index) {
+                  <td class="eg-td eg-num" [style.minWidth.px]="120">{{ montoAjustadoTexto(f, i) }}</td>
+                }
+                <!-- Acciones de la fila: check confirma y calcula; X limpia -->
+                <td class="eg-td" [style.minWidth.px]="88">
+                  <div class="flex items-center justify-center gap-siaf-xxs">
+                    <siaf-button
+                      variant="text"
+                      size="sm"
+                      [iconOnly]="true"
+                      icon="check"
+                      ariaLabel="Confirmar fila"
+                      [disabled]="!puedeConfirmar(f)"
+                      (click)="onConfirmar(f)"
+                    />
+                    <siaf-button
+                      variant="text"
+                      size="sm"
+                      [iconOnly]="true"
+                      icon="close"
+                      ariaLabel="Quitar fila"
+                      [disabled]="!puedeQuitar(f)"
+                      (click)="onQuitar(f)"
+                    />
+                  </div>
+                </td>
+              </tr>
+            }
+
+            <!-- Fila TOTAL -->
+            <tr>
+              <td colspan="3" class="eg-td eg-td--total eg-num">TOTAL</td>
+              @for (anio of anios; track anio; let i = $index) {
+                <td class="eg-td eg-td--total eg-num" [style.minWidth.px]="140">{{ totalesAsignacion()[i] }}</td>
+              }
+              <td class="eg-td eg-td--total" [style.minWidth.px]="350"></td>
+              @for (anio of anios; track anio; let i = $index) {
+                <td class="eg-td eg-td--total eg-num" [style.minWidth.px]="120">{{ totalesAjuste()[i] }}</td>
+              }
+              @for (anio of anios; track anio; let i = $index) {
+                <td class="eg-td eg-td--total eg-num" [style.minWidth.px]="120">{{ totalesMontoAjustado()[i] }}</td>
+              }
+              <td class="eg-td eg-td--total" [style.minWidth.px]="88"></td>
+            </tr>
+          </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Agregar variable: suma una fila al final con Fuente/Categoría/Genérica como selects -->
+      <siaf-button class="self-start" variant="text" size="md" icon="add" (click)="agregarVariable()">Agregar Variable</siaf-button>
+
+      <!-- Paginación -->
+      <siaf-pagination
+        position="Bottom"
+        navigation="Inactive"
+        [rowPage]="true"
+        [rowsPerPage]="25"
+        [counterPage]="'1-' + filas().length + ' de ' + filas().length"
+      />
+    </div>
+  </div>
+</section>

@@ -15,6 +15,7 @@ import { DetailHistoryTabsComponent } from '../../../../../shared/components/det
 import { HistorialSource, buildCurrentComment, buildHistoryEntries } from '../../../../../shared/components/detail-history-tabs/detail-history-tabs.utils';
 import { RequestApprovalModalsComponent } from '../../../../../shared/components/request-approval-modals/request-approval-modals.component';
 import { SolicitudeFormCardComponent } from '../../../../../shared/components/solicitude-form-card/solicitude-form-card.component';
+import { EstructuraGastosComponent } from './estructura-gastos.component';
 import { SolicitudeHeaderState } from '../../../../../shared/components/solicitude-header/solicitude-header.component';
 import { SolicitudeInfoCardComponent, SolicitudeInfoField } from '../../../../../shared/components/solicitude-info-card/solicitude-info-card.component';
 import { SolicitudePageLayoutComponent } from '../../../../../shared/components/solicitude-page-layout/solicitude-page-layout.component';
@@ -49,6 +50,7 @@ import { CODIGO_DOCUMENTO, NOMBRE_DOCUMENTO, TIPO_ACCION, TIPO_ACCION_LABEL } fr
     ButtonComponent,
     DetailHistoryTabsComponent,
     DocumentSummaryCardComponent,
+    EstructuraGastosComponent,
     RequestApprovalModalsComponent,
     SolicitudeFormCardComponent,
     SolicitudeInfoCardComponent,

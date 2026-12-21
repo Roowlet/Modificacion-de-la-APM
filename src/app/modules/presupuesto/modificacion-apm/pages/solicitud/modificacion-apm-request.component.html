@@ -38,21 +38,34 @@
         <siaf-solicitude-info-card [fields]="camposEntidad()" [captureOpenDate]="true" />
       }
 
-      <!-- ── Justificación y sustento ── -->
-      <siaf-solicitude-form-card title="Justificación del sustento">
-        <text-area-control
-          placeholder="Justificación de la modificación de la APM solicitada"
-          [required]="true"
-          [maxlength]="500"
-          [minlength]="minCaracteresTexto"
-          [disabled]="soloLectura()"
-          [value]="justificacion()"
-          (valueChange)="justificacion.set($event)"
-        />
+      <!-- ── Registro de estructura de gastos (maqueta visual) · el título va dentro, sobre la grilla ── -->
+      <siaf-solicitude-form-card>
+        <siaf-estructura-gastos />
+      </siaf-solicitude-form-card>
 
+      <!-- ── Detalle de modificación y documento de sustento (diseño: tarjeta sin título, dos bloques) ── -->
+      <siaf-solicitude-form-card>
+        <!-- Detalle de modificación (obligatorio) -->
+        <div class="flex flex-col gap-siaf-xs">
+          <h3 class="m-0 flex min-h-10 items-center text-sm font-bold uppercase text-text">
+            Detalle de modificación
+            <span class="ml-1 text-[var(--sys-color-text-feedback-danger)]">*</span>
+          </h3>
+          <text-area-control
+            placeholder="Descripción"
+            [required]="true"
+            [maxlength]="1000"
+            [minlength]="minCaracteresTexto"
+            [disabled]="soloLectura()"
+            [value]="justificacion()"
+            (valueChange)="justificacion.set($event)"
+          />
+        </div>
+
+        <!-- Documento de sustento de solicitud -->
         <div class="flex flex-col gap-siaf-xs">
           <div class="flex min-h-10 items-center justify-between gap-siaf-md">
-            <h3 class="m-0 text-sm font-bold uppercase text-text">Documento de sustento</h3>
+            <h3 class="m-0 text-sm font-bold uppercase text-text">Documento de sustento de solicitud</h3>
             @if (!soloLectura()) {
               <siaf-button variant="accent" size="md" icon="file_upload" [iconOnly]="true" ariaLabel="Subir documento" (click)="panelSustentoAbierto.set(true)" />
             }
@@ -62,7 +75,7 @@
             <siaf-uploaded-file-card [file]="sustento()" [readonly]="soloLectura()" (replace)="panelSustentoAbierto.set(true)" (removed)="sustento.set(null)" />
           } @else {
             <div class="flex min-h-[49px] items-center rounded-siaf-md bg-[var(--sys-color-bg-surfaces-surface-low)] px-siaf-md py-siaf-sm">
-              <p class="m-0 text-sm text-[var(--sys-color-text-neutral-medium)]">No se han adjuntado archivos. Haga clic en el botón para subir un archivo (PDF).</p>
+              <p class="m-0 text-sm text-[var(--sys-color-text-neutral-medium)]">No se han adjuntado archivos. Por favor, haga clic en el botón para subir un archivo.</p>
             </div>
           }
         </div>
