@@ -185,9 +185,10 @@ export class NotificationsPanelComponent {
    * Prefiere el código (estable) sobre el nombre.
    */
   private resolveRoute(codigo: string, _nombre: string): string {
-    // Taller: documentos SRCB (cuentas bancarias, proceso de ejemplo).
+    // Taller: SRCB (cuentas bancarias, proceso de ejemplo) y SRMA (modificación de la APM).
     const rutas: Record<string, string> = {
       SRCB: '/procesos/registro-cuentas-bancarias/solicitud',
+      SRMA: '/procesos/modificacion-apm/solicitud',
     };
     return rutas[codigo] ?? '/procesos/registro-cuentas-bancarias/solicitud';
   }

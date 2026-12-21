@@ -12,6 +12,7 @@ import {
   ENTIDAD_CREADORA,
   NotificacionMock,
   TIPO_DOCUMENTO,
+  TIPO_DOCUMENTO_SRMA,
   UNIDAD_CREADORA,
   catDocumentoNotificacion,
   filaHistorial,
@@ -20,6 +21,7 @@ import {
   nuevoId,
   numeroDocumento,
   prefijoDocumento,
+  tipoDocumentoPorId,
 } from './mock-db';
 import { CONTRASENA_DEMO, USUARIOS_DEMO, UsuarioDemo, buscarUsuarioPorPerfil } from './usuarios-demo';
 
@@ -149,6 +151,13 @@ const tiposDocumento: Manejador = () => ok([
     accionesPermitidas: [{ tipoAccion: 'creacion' }],
     proceso: { codigo: 'registro-cuentas-bancarias', nombre: 'Registro de cuentas bancarias', modulo: 'tesoreria' },
   },
+  {
+    ...TIPO_DOCUMENTO_SRMA,
+    modulo: 'presupuesto',
+    esActivo: true,
+    accionesPermitidas: [{ tipoAccion: 'modificacion' }],
+    proceso: { codigo: 'modificacion-apm', nombre: 'Modificación de la APM', modulo: 'presupuesto' },
+  },
 ]);
 
 // ─── Notificaciones ────────────────────────────────────────────────
@@ -246,7 +255,7 @@ const crearSolicitud: Manejador = ({ req, datos, sesion }) => {
   if (!sesion) return error(401, 'Sesión expirada.');
   if (sesion.perfil.rolCodigo !== 'CREADOR') return error(403, 'Solo un creador puede registrar solicitudes.');
   const dto = (req.body ?? {}) as { tipoDocumentoId?: string; tipoAccion?: string; organoLinea?: string; justificacion?: string };
-  const catDocumento = TIPO_DOCUMENTO;
+  const catDocumento = tipoDocumentoPorId(dto.tipoDocumentoId);
   const ahora = new Date().toISOString();
   const id = nuevoId(datos, 'sol');
   const s: SolicitudResponse = {
@@ -360,7 +369,9 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
     return error(409, 'No se puede eliminar una solicitud que fue observada.');
   }
   if (nuevo === 'ELABORADO') {
-    if (!s.detalleCuentaBancaria) return error(400, 'Registre los datos de la cuenta bancaria.');
+    // El detalle estructurado de cuenta solo aplica al proceso de ejemplo (SRCB); otros documentos (p.ej. SRMA)
+    // solo exigen el sustento para elaborar.
+    if (s.catDocumento?.codigo === 'SRCB' && !s.detalleCuentaBancaria) return error(400, 'Registre los datos de la cuenta bancaria.');
     if (!(s.sustentos ?? []).length) return error(400, 'Adjunte el documento de sustento.');
   }
 

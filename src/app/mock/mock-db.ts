@@ -15,7 +15,7 @@ import { USUARIOS_DEMO, UsuarioDemo } from './usuarios-demo';
  */
 
 const CLAVE = 'taller-siaf-rp:datos';
-const VERSION = 4;
+const VERSION = 6;
 
 export interface NotificacionMock extends NotificacionResponse {
   /** Destinatario: un usuario puntual o, si no hay, todos los perfiles con este rol. */
@@ -34,6 +34,17 @@ export interface DatosTaller {
 }
 
 export const TIPO_DOCUMENTO = { id: 'td-srcb', codigo: CODIGO_DOCUMENTO, nombre: NOMBRE_DOCUMENTO };
+/** Tipo de documento del proceso «Modificación de la APM». */
+export const TIPO_DOCUMENTO_SRMA = { id: 'td-srma', codigo: 'SRMA', nombre: 'Solicitud de modificación de la APM' };
+
+/** Tipos de documento que conoce el backend simulado (para resolver `crearSolicitud` por id). */
+const TIPOS_DOCUMENTO = [TIPO_DOCUMENTO, TIPO_DOCUMENTO_SRMA];
+
+/** Resuelve el tipo de documento por su id; si no llega o no existe, usa el del proceso de ejemplo (SRCB). */
+export function tipoDocumentoPorId(id?: string): { id: string; codigo: string; nombre: string } {
+  return TIPOS_DOCUMENTO.find((t) => t.id === id) ?? TIPO_DOCUMENTO;
+}
+
 export const ENTIDAD_CREADORA = { id: 'ent-mef', codMef: '0001', siglas: 'MEF', nombre: 'Ministerio de Economía y Finanzas' };
 export const UNIDAD_CREADORA = { id: 'uo-oga', sigla: 'OGA', nombre: 'Oficina General de Administración' };
 
@@ -74,9 +85,13 @@ export function numeroDocumento(correlativo: number, fecha: Date, prefijo = 'PCB
   return `${prefijo}-${String(correlativo).padStart(5, '0')}-${fecha.getFullYear()}-MEF-OGA`;
 }
 
-/** Prefijo del número formal del documento (proceso de ejemplo: SRCB). */
-export function prefijoDocumento(_codigo: string): string {
-  return 'PCB-SRCB';
+/** Prefijo del número formal del documento según su código (SRCB: cuentas bancarias; SRMA: modificación de la APM). */
+export function prefijoDocumento(codigo: string): string {
+  const prefijos: Record<string, string> = {
+    SRCB: 'PCB-SRCB',
+    SRMA: 'PMA-SRMA',
+  };
+  return prefijos[codigo] ?? `PCB-${codigo || 'SRCB'}`;
 }
 
 /** Tipo de documento (con id garantizado) para el campo `documento.catDocumento` de una notificación. */
@@ -252,5 +267,60 @@ function crearDatosIniciales(): DatosTaller {
     datos.notificaciones.push(aviso(ultimaAprobada, 'DOCUMENTO_APROBADO', 'Solicitud aprobada', `La solicitud ${ultimaAprobada.numero} fue aprobada.`, true, { paraUsuarioId: ana.id }));
   }
 
+  // Proceso «Modificación de la APM»: documentos SRMA ya aprobados (no generan registro aparte).
+  sembrarModificacionApm(datos, ana, luis);
+
   return datos;
+}
+
+/** Documentos SRMA aprobados de la demo. Usan su propia numeración (PMA-SRMA) y no tocan el correlativo del SRCB. */
+function sembrarModificacionApm(datos: DatosTaller, ana: UsuarioDemo, luis: UsuarioDemo): void {
+  const semillas: { creada: string; justificacion: string }[] = [
+    { creada: '2023-05-14', justificacion: 'Modificación de metas físicas del programa presupuestal 0090.' },
+    { creada: '2023-12-15', justificacion: 'Ajuste de la asignación multianual por mayores recursos determinados.' },
+    { creada: '2024-01-20', justificacion: 'Reprogramación de la APM por transferencia de partidas entre categorías.' },
+    { creada: '2024-06-15', justificacion: 'Modificación de la APM por incorporación de saldos de balance.' },
+    { creada: '2025-08-31', justificacion: 'Ajuste de la APM del año 2 por variación de la proyección de ingresos.' },
+    { creada: '2025-09-24', justificacion: 'Modificación de la APM por creación de una nueva actividad presupuestal.' },
+  ];
+
+  let correlativo = 0;
+  for (const semilla of semillas) {
+    const id = nuevoId(datos, 'sol');
+    correlativo += 1;
+    const creada = enFecha(semilla.creada, 9);
+    const numero = numeroDocumento(correlativo, new Date(creada), prefijoDocumento('SRMA'));
+    const historial: HistorialItem[] = [
+      filaHistorial(datos, null, 'NUEVO', creada, ana, ROL_CREADOR),
+      filaHistorial(datos, 'NUEVO', 'ELABORADO', enFecha(semilla.creada, 9, 0), ana, ROL_CREADOR),
+      filaHistorial(datos, 'ELABORADO', 'VERIFICADO', enFecha(semilla.creada, 10, 1), ana, ROL_CREADOR),
+      filaHistorial(datos, 'VERIFICADO', 'APROBADO', enFecha(semilla.creada, 11, 2), luis, ROL_APROBADOR),
+    ];
+    const ultima = historial[historial.length - 1].createdAt;
+
+    datos.solicitudes.push({
+      id,
+      numero,
+      catDocumento: TIPO_DOCUMENTO_SRMA,
+      tipoAccion: 'modificacion',
+      estado: 'APROBADO',
+      asuntoMotivo: `[OFICINA GENERAL DE ADMINISTRACIÓN] ${semilla.justificacion}`,
+      entidadCreadora: ENTIDAD_CREADORA,
+      unidadCreadora: UNIDAD_CREADORA,
+      creador: { id: ana.id, nombres: ana.nombres, apellidoPaterno: ana.apellidoPaterno, apellidoMaterno: ana.apellidoMaterno },
+      fechaRegistro: creada,
+      createdAt: creada,
+      updatedAt: ultima,
+      itemsCuenta: [],
+      detalleCuentaBancaria: null,
+      sustentos: [
+        {
+          id: nuevoId(datos, 'sus'),
+          tipoSustento: 'sustento',
+          archivo: { nombreOriginal: `Sustento modificación APM ${String(correlativo).padStart(2, '0')}.pdf`, storagePath: 'taller' },
+        },
+      ],
+      historialEstados: historial,
+    });
+  }
 }

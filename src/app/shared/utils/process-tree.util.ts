@@ -59,6 +59,7 @@ export interface ProcessMenuNode {
  * IDs consumidos por componentes externos (migas de pan con `findProcessPathById`):
  *   - registro-cuentas-bancarias-documentos
  *   - registro-cuentas-bancarias-consultas
+ *   - modificacion-apm-documentos
  */
 export const DEFAULT_PROCESS_TREE: ProcessMenuNode[] = [
   {
@@ -111,8 +112,7 @@ export const DEFAULT_PROCESS_TREE: ProcessMenuNode[] = [
   // no es un nodo real del diseño sino el encabezado de sección de «Catálogos»; como el menú no tiene
   // encabezados de sección, se maqueta como un nodo agrupador atenuado.
   // Rama APM: Procesos presupuesto › Programación multianual presupuestaria (DGPP - MEF) - APM.
-  // Todo maqueta «Próximamente»: en este arquetipo base no hay procesos de presupuesto implementados
-  // (se agregan siguiendo «Un proceso nuevo, paso a paso» del CLAUDE.md).
+  // «Modificación de la APM» está implementado (documento SRMA); el resto es maqueta «Próximamente».
   {
     id: 'procesos-presupuesto',
     label: 'Procesos presupuesto',
@@ -121,28 +121,33 @@ export const DEFAULT_PROCESS_TREE: ProcessMenuNode[] = [
         id: 'programacion-multianual-apm',
         label: 'Programación multianual presupuestaria (DGPP - MEF) - APM',
         children: [
+          { id: 'generacion-reporte-apm', label: 'Generación de reporte APM', comingSoon: true, expandable: true },
           {
-            id: 'generacion-reporte-apm',
-            label: 'Generación de reporte APM',
+            id: 'modificacion-apm-proceso',
+            label: 'Modificación de la APM',
             children: [
               {
-                id: 'generacion-reporte-apm-configuracion',
-                label: 'Configuración de la generación de reporte APM',
-                comingSoon: true,
+                id: 'modificacion-apm-documentos',
+                label: 'Documentos y registros de la modificación de la APM',
+                moduleRoute: '/procesos/modificacion-apm',
+                createRoute: '/procesos/modificacion-apm/solicitud',
+                documentOptions: ['Solicitud de modificación de la APM'],
+                documentCreateOptions: [
+                  {
+                    label: 'Solicitud de modificación de la APM',
+                    route: '/procesos/modificacion-apm/solicitud',
+                    actionTypes: ['Modificación'],
+                  },
+                ],
+                actionTypeOptions: ['Modificación'],
               },
               {
-                id: 'generacion-reporte-apm-documentos',
-                label: 'Documentos y registros de la generación de reporte APM',
-                comingSoon: true,
-              },
-              {
-                id: 'generacion-reporte-apm-consultas',
-                label: 'Consultas de la generación de reporte APM',
+                id: 'modificacion-apm-consultas',
+                label: 'Consultas de la modificación de la APM',
                 comingSoon: true,
               },
             ],
           },
-          { id: 'modificacion-apm-proceso', label: 'Modificación de la APM', comingSoon: true, expandable: true },
           { id: 'desagregacion-apm', label: 'Desagregación de la APM', comingSoon: true, expandable: true },
         ],
       },

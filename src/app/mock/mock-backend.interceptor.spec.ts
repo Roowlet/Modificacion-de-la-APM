@@ -141,6 +141,24 @@ describe('mockBackendInterceptor', () => {
     expect(eliminar.error?.error.message).toContain('observada');
   }));
 
+  it('ofrece el tipo de documento SRMA y lo elabora solo con sustento (sin cuenta bancaria)', fakeAsync(() => {
+    const carla = entrar('33333333');
+
+    const tipos = esperar(http.get<{ codigo: string; id: string }[]>(`${API}/tipos-documento`, { headers: carla }));
+    const srma = tipos.valor!.find((t) => t.codigo === 'SRMA');
+    expect(srma).toBeTruthy();
+
+    const creada = esperar(http.post<SolicitudResponse>(`${API}/solicitudes`, { tipoDocumentoId: srma!.id, tipoAccion: 'modificacion', organoLinea: 'OGA', justificacion: 'Modificación de metas físicas.' }, { headers: carla }));
+    const id = creada.valor!.id;
+    expect(creada.valor?.catDocumento?.codigo).toBe('SRMA');
+
+    // Sin sustento no se puede elaborar; con sustento sí (SRMA no exige detalle de cuenta).
+    expect(esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: carla })).error?.status).toBe(400);
+    esperar(http.post(`${API}/solicitudes/${id}/sustentos`, archivo(), { headers: carla }));
+    const elaborada = esperar(http.patch<{ numero: string }>(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: carla }));
+    expect(elaborada.valor?.numero).toMatch(/^PMA-SRMA-\d{5}-\d{4}-MEF-OGA$/);
+  }));
+
   it('deja pasar lo que no es de la API (los assets)', () => {
     http.get('assets/datos.json').subscribe();
 

@@ -39,8 +39,9 @@ type AppliedCustomFilter = {
 
 // Estados visibles para el APROBADOR (filtra Elaborado y Eliminado)
 const ESTADOS_APROBADOR: string[] = [ESTADO.VERIFICADO, ESTADO.APROBADO, ESTADO.OBSERVADO, ESTADO.RECHAZADO];
-// El CREADOR ve todos los estados de su ciclo — para auditoría y trazabilidad visual completa
-const ESTADOS_CREADOR: string[] = [ESTADO.ELABORADO, ESTADO.VERIFICADO, ESTADO.APROBADO, ESTADO.OBSERVADO, ESTADO.RECHAZADO, ESTADO.ELIMINADO];
+// El CREADOR ve todos los estados de su ciclo — para auditoría y trazabilidad visual completa.
+// «Aceptado» es como algunos procesos (p. ej. Modificación de la APM) etiquetan el documento aprobado.
+const ESTADOS_CREADOR: string[] = [ESTADO.ELABORADO, ESTADO.VERIFICADO, ESTADO.APROBADO, 'Aceptado', ESTADO.OBSERVADO, ESTADO.RECHAZADO, ESTADO.ELIMINADO];
 
 type DocumentsRecordsRoleMode = 'creator' | 'approver' | 'readOnly';
 
@@ -754,7 +755,9 @@ export class DocumentsRecordsPageComponent implements OnChanges {
       return 'approver';
     }
 
-    if (role === 'creator') {
+    // El configurador también crea documentos (tiene `document.create`): en la bandeja se comporta como creador
+    // (botón «Crear documento» y acción «Verificar y enviar»).
+    if (role === 'creator' || role === 'configurator') {
       return 'creator';
     }
 
