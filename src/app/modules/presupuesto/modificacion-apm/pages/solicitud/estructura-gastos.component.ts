@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Input, computed, effect, output, signal } from '@angular/core';
 
 import { ButtonComponent } from '../../../../../shared/ui/button/button.component';
 import { ListComponent, ListItem } from '../../../../../shared/ui/list/list.component';
@@ -7,6 +7,11 @@ import { FormTableSearchComponent } from '../../../../../shared/components/form-
 import { PaginationComponent } from '../../../../../shared/components/pagination/pagination.component';
 import {
   CATEGORIAS_GASTO,
+  CATEGORIAS_GASTO_ANEXO,
+  ENTIDADES_PLIEGO,
+  FUENTES_FINANCIAMIENTO_COD,
+  OBJETOS_GASTO_COD,
+  ESTRUCTURA_ANEXO_FILAS,
   ESTRUCTURA_GASTOS_ANIOS,
   ESTRUCTURA_GASTOS_ARBOL,
   ESTRUCTURA_GASTOS_FILAS,
@@ -22,9 +27,17 @@ import {
  * Una fila de la grilla: su clasificación y su estado editable. Las filas del diseño traen la clasificación fija
  * (`esNueva: false`); las que agrega «Agregar Variable» (`esNueva: true`) la eligen con selects y parten de asignación 0.
  */
-interface FilaGrilla {
+export interface FilaGrilla {
   /** `true` si la agregó el usuario: Fuente, Categoría y Genérica son selects editables y la asignación arranca en 0. */
   esNueva: boolean;
+  /** Clasificador institucional (solo Anexo): código, entidad/pliego y unidad ejecutora. */
+  codigoInst?: string;
+  entidad?: string;
+  unidadEjecutora?: string;
+  /** Código de la fuente de financiamiento (solo Anexo). */
+  fuenteCodigo?: string;
+  /** Código del objeto del gasto (solo Anexo). */
+  objetoCodigo?: string;
   fuente: string;
   categoria: string;
   generica: string;
@@ -36,6 +49,17 @@ interface FilaGrilla {
   ajuste: string[];
   /** `true` tras pulsar el check: recién entonces se muestra el «Monto ajustado» y entra a su TOTAL. */
   confirmado: boolean;
+}
+
+/** Instantánea serializable de la grilla (ambos datasets) para persistir y restaurar la estructura grabada. */
+export interface EstructuraGastosSnapshot {
+  gastos: FilaGrilla[];
+  anexo: FilaGrilla[];
+}
+
+/** Clona una fila (con sus arreglos) para no compartir referencias al restaurar desde lo guardado. */
+function clonarFila(f: FilaGrilla): FilaGrilla {
+  return { ...f, asignacion: [...f.asignacion], ajuste: [...f.ajuste] };
 }
 
 /**
@@ -79,17 +103,11 @@ interface FilaGrilla {
       cursor: grab;
     }
     /*
-     * Cuando un combo de la grilla está abierto, su lista cae por debajo de la fila y el scroll la recortaría.
-     * Mientras hay un select abierto (aria-expanded) soltamos el recorte: el scroll deja ver la lista y el marco
-     * recorta solo en horizontal (overflow-x: clip permite overflow-y visible) para no desbordar la página.
+     * El desplegable del «Tipo de modificación» (y de cualquier select de la grilla) se dibuja como overlay con
+     * position fixed desde siaf-input, así que no lo recorta este contenedor: no hace falta tocar su overflow al abrir
+     * el combo. Antes se cambiaba a overflow visible, lo que reseteaba scrollLeft y hacía que la grilla saltara al
+     * inicio impidiendo elegir.
      */
-    :host ::ng-deep .eg-scroll:has(button[aria-haspopup='listbox'][aria-expanded='true']) {
-      overflow: visible;
-    }
-    :host ::ng-deep .eg-frame:has(button[aria-haspopup='listbox'][aria-expanded='true']) {
-      overflow-x: clip;
-      overflow-y: visible;
-    }
     .eg-scroll.eg-dragging {
       cursor: grabbing;
       user-select: none;
@@ -186,9 +204,21 @@ export class EstructuraGastosComponent {
   readonly formatoMonto = formatoMonto;
 
   /** Árbol lateral como ítems de `siaf-list` (ícono `arrow_right`, como el diseño). */
-  readonly listItems: ListItem[] = ESTRUCTURA_GASTOS_ARBOL.map((n) => ({ id: n.id, title: n.label, icon: 'arrow_right' }));
-  /** Nodo activo del árbol (solo visual). */
+  readonly listItems: ListItem[] = ESTRUCTURA_GASTOS_ARBOL.map((n) => ({
+    id: n.id,
+    title: n.label,
+    icon: 'arrow_right',
+    // «Anexo 2» aún no tiene estructura definida: se muestra pero no se puede seleccionar.
+    disabled: n.id === 'anexo-2',
+  }));
+  /** Nodo activo del árbol (Gastos / Anexo 1). «Anexo 2» va deshabilitado hasta tener su estructura. */
   readonly nodoActivo = signal<string>('gastos');
+
+  /** Vista activa: la grilla de Gastos o la de Anexo 1 (cambia columnas, datos y título). */
+  readonly esAnexo = computed(() => this.nodoActivo() === 'anexo-1');
+
+  /** Título sobre la grilla, según la vista. */
+  readonly tituloGrilla = computed(() => (this.esAnexo() ? 'Registro de estructura de Anexo 1' : 'Registro de estructura de gastos'));
 
   /** Opciones de los selects de clasificación y de tipo de modificación. */
   readonly fuenteOptions: TextFieldOption[] = FUENTES_FINANCIAMIENTO.map((v) => ({ label: v, value: v }));
@@ -196,8 +226,30 @@ export class EstructuraGastosComponent {
   readonly genericaOptions: TextFieldOption[] = GENERICAS_GASTO.map((v) => ({ label: v, value: v }));
   readonly tipoOptions: TextFieldOption[] = TIPOS_MODIFICACION.map((t) => ({ label: t, value: t }));
 
-  /** Filas de la grilla: las del diseño más las que agregue el usuario. Cada una lleva su clasificación y su estado. */
-  readonly filas = signal<FilaGrilla[]>(
+  /** Opciones de los selects de Anexo 1: Entidad/Pliego, Fuente y Objeto llevan código que se autocompleta. */
+  readonly entidadPliegoOptions: TextFieldOption[] = ENTIDADES_PLIEGO.map((e) => ({ label: e.nombre, value: e.nombre }));
+  readonly fuenteAnexoOptions: TextFieldOption[] = FUENTES_FINANCIAMIENTO_COD.map((f) => ({ label: f.nombre, value: f.nombre }));
+  readonly categoriaAnexoOptions: TextFieldOption[] = CATEGORIAS_GASTO_ANEXO.map((v) => ({ label: v, value: v }));
+  readonly objetoAnexoOptions: TextFieldOption[] = OBJETOS_GASTO_COD.map((o) => ({ label: o.nombre, value: o.nombre }));
+  /** Unidad ejecutora: por ahora una sola opción disponible (se elige, no se autocompleta). */
+  readonly unidadEjecutoraOptions: TextFieldOption[] = [
+    { label: 'Ministerio de Vivienda, Contrucción y Saneamiento - Administración General', value: 'Ministerio de Vivienda, Contrucción y Saneamiento - Administración General' },
+  ];
+
+  /** `true` si hay al menos una fila confirmada (tipo + monto calculado): habilita «Grabar» en la pantalla. */
+  readonly hayFilaCalculada = computed(
+    () => this.filasGastos().some((f) => f.confirmado) || this.filasAnexo().some((f) => f.confirmado),
+  );
+  /** Avisa a la pantalla cuándo hay (o deja de haber) una fila calculada. */
+  readonly calculado = output<boolean>();
+
+  constructor() {
+    // Mantiene a la pantalla al tanto del estado de cálculo de la grilla (para habilitar «Grabar»).
+    effect(() => this.calculado.emit(this.hayFilaCalculada()));
+  }
+
+  /** Filas de Gastos: las del diseño más las que agregue el usuario. Cada una lleva su clasificación y su estado. */
+  private readonly filasGastos = signal<FilaGrilla[]>(
     ESTRUCTURA_GASTOS_FILAS.map((f) => ({
       esNueva: false,
       fuente: f.fuente,
@@ -209,6 +261,46 @@ export class EstructuraGastosComponent {
       confirmado: false,
     })),
   );
+
+  /** Filas de Anexo 1: añaden clasificador institucional y códigos; misma lógica editable que Gastos. */
+  private readonly filasAnexo = signal<FilaGrilla[]>(
+    ESTRUCTURA_ANEXO_FILAS.map((f) => ({
+      esNueva: false,
+      codigoInst: f.codigoInst,
+      entidad: f.entidad,
+      unidadEjecutora: f.unidadEjecutora,
+      fuenteCodigo: f.fuenteCodigo,
+      objetoCodigo: f.objetoCodigo,
+      fuente: f.fuente,
+      categoria: f.categoria,
+      generica: f.objeto,
+      asignacion: [...f.asignacion],
+      tipo: '',
+      ajuste: this.anios.map(() => ''),
+      confirmado: false,
+    })),
+  );
+
+  /** Instantánea de la grilla (ambos datasets) para que la pantalla la grabe en la solicitud. */
+  snapshot(): EstructuraGastosSnapshot {
+    return { gastos: this.filasGastos().map(clonarFila), anexo: this.filasAnexo().map(clonarFila) };
+  }
+
+  /** Restaura la grilla desde lo guardado en la solicitud (al abrir un documento ya grabado). */
+  @Input() set estructuraInicial(valor: EstructuraGastosSnapshot | null | undefined) {
+    if (!valor) return;
+    if (valor.gastos?.length) this.filasGastos.set(valor.gastos.map(clonarFila));
+    if (valor.anexo?.length) this.filasAnexo.set(valor.anexo.map(clonarFila));
+  }
+
+  /** Filas de la vista activa (Gastos o Anexo 1). */
+  readonly filas = computed<FilaGrilla[]>(() => (this.esAnexo() ? this.filasAnexo() : this.filasGastos()));
+
+  /** Aplica un cambio a las filas de la vista activa. */
+  private actualizarFilas(fn: (lista: FilaGrilla[]) => FilaGrilla[]): void {
+    const destino = this.esAnexo() ? this.filasAnexo : this.filasGastos;
+    destino.update(fn);
+  }
 
   // ── Desplazamiento arrastrando con el mouse ─────────────────────────────────
   /** `true` mientras se arrastra: cambia el cursor y evita seleccionar texto. */
@@ -277,7 +369,7 @@ export class EstructuraGastosComponent {
   // ── Edición ─────────────────────────────────────────────────────────────────
   onTipoChange(indice: number, valor: string | number | string[]): void {
     const tipo = String(valor ?? '');
-    this.filas.update((lista) =>
+    this.actualizarFilas((lista) =>
       lista.map((e, i) => {
         if (i !== indice) return e;
         // Elegir o cambiar el tipo reinicia la confirmación; si se vacía, se limpian tipo, ajuste y monto ajustado.
@@ -290,7 +382,7 @@ export class EstructuraGastosComponent {
   onAjusteChange(indiceFila: number, indiceAnio: number, valor: string | number | string[]): void {
     // Formatea en vivo: agrupa miles con comas y conserva signo y decimales parciales mientras se escribe.
     const texto = this.formatearAjusteEnVivo(String(valor ?? ''));
-    this.filas.update((lista) =>
+    this.actualizarFilas((lista) =>
       lista.map((e, i) => {
         if (i !== indiceFila) return e;
         const ajuste = e.ajuste.map((v, k) => (k === indiceAnio ? texto : v));
@@ -305,7 +397,7 @@ export class EstructuraGastosComponent {
     if (!this.ajusteHabilitado(indiceFila)) return;
     const n = this.parseAjuste(this.filas()[indiceFila].ajuste[indiceAnio]);
     const texto = n === null ? '' : this.formatoNumero(n);
-    this.filas.update((lista) =>
+    this.actualizarFilas((lista) =>
       lista.map((e, i) => (i === indiceFila ? { ...e, ajuste: e.ajuste.map((v, k) => (k === indiceAnio ? texto : v)) } : e)),
     );
   }
@@ -321,12 +413,12 @@ export class EstructuraGastosComponent {
   /** Check: confirma la fila (si tiene tipo). A partir de aquí se calcula y muestra el monto ajustado. */
   onConfirmar(indice: number): void {
     if (!this.puedeConfirmar(indice)) return;
-    this.filas.update((lista) => lista.map((e, i) => (i === indice ? { ...e, confirmado: true } : e)));
+    this.actualizarFilas((lista) => lista.map((e, i) => (i === indice ? { ...e, confirmado: true } : e)));
   }
 
   /** X: limpia el tipo y los ajustes de la fila (conserva su clasificación) y oculta el monto ajustado. */
   onQuitar(indice: number): void {
-    this.filas.update((lista) =>
+    this.actualizarFilas((lista) =>
       lista.map((e, i) => (i === indice ? { ...e, tipo: '', ajuste: this.anios.map(() => ''), confirmado: false } : e)),
     );
   }
@@ -334,25 +426,48 @@ export class EstructuraGastosComponent {
   // ── Agregar variable (fila nueva con clasificación editable) ─────────────────
   /** Agrega una fila al final: Fuente, Categoría y Genérica son selects y la asignación arranca en 0. */
   agregarVariable(): void {
-    this.filas.update((lista) => [
-      ...lista,
-      {
-        esNueva: true,
-        fuente: '',
-        categoria: '',
-        generica: '',
-        asignacion: this.anios.map(() => 0),
-        tipo: '',
-        ajuste: this.anios.map(() => ''),
-        confirmado: false,
-      },
-    ]);
+    const base: FilaGrilla = {
+      esNueva: true,
+      fuente: '',
+      categoria: '',
+      generica: '',
+      asignacion: this.anios.map(() => 0),
+      tipo: '',
+      ajuste: this.anios.map(() => ''),
+      confirmado: false,
+    };
+    // En Anexo 1 la fila nueva también estrena los campos del clasificador institucional y los códigos.
+    const fila: FilaGrilla = this.esAnexo()
+      ? { ...base, codigoInst: '', entidad: '', unidadEjecutora: '', fuenteCodigo: '', objetoCodigo: '' }
+      : base;
+    this.actualizarFilas((lista) => [...lista, fila]);
   }
 
-  /** Cambia un campo de clasificación de una fila agregada (fuente, categoría o genérica). */
-  onClasificacionChange(indice: number, campo: 'fuente' | 'categoria' | 'generica', valor: string | number | string[]): void {
+  /** Campos editables de una fila agregada (clasificación de Gastos o de Anexo 1). */
+  onClasificacionChange(
+    indice: number,
+    campo: 'fuente' | 'categoria' | 'generica' | 'codigoInst' | 'entidad' | 'unidadEjecutora' | 'fuenteCodigo' | 'objetoCodigo',
+    valor: string | number | string[],
+  ): void {
     const texto = String(valor ?? '');
-    this.filas.update((lista) => lista.map((e, i) => (i === indice ? { ...e, [campo]: texto } : e)));
+    this.actualizarFilas((lista) =>
+      lista.map((e, i) => {
+        if (i !== indice) return e;
+        const fila: FilaGrilla = { ...e, [campo]: texto };
+        // En Anexo 1, elegir la descripción autocompleta su código.
+        if (this.esAnexo()) {
+          if (campo === 'entidad') {
+            // Solo se autocompleta el código institucional; la unidad ejecutora se elige aparte.
+            fila.codigoInst = ENTIDADES_PLIEGO.find((x) => x.nombre === texto)?.codigo ?? '';
+          } else if (campo === 'fuente') {
+            fila.fuenteCodigo = FUENTES_FINANCIAMIENTO_COD.find((x) => x.nombre === texto)?.codigo ?? '';
+          } else if (campo === 'generica') {
+            fila.objetoCodigo = OBJETOS_GASTO_COD.find((x) => x.nombre === texto)?.codigo ?? '';
+          }
+        }
+        return fila;
+      }),
+    );
   }
 
   // ── Cálculo del monto ajustado ──────────────────────────────────────────────

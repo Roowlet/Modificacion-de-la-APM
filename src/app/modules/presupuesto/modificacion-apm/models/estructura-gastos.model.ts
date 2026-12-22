@@ -67,6 +67,81 @@ export const ESTRUCTURA_GASTOS_ARBOL: EstructuraGastoNodo[] = [
   { id: 'anexo-2', label: 'Anexo 2' },
 ];
 
+/**
+ * Una fila de la estructura de un Anexo. Añade el «Clasificador institucional» (código, entidad/pliego y unidad
+ * ejecutora) y desglosa en código + descripción los clasificadores de fuente y de objeto del gasto, tal como el diseño.
+ */
+export interface EstructuraAnexoFila {
+  /** Código del clasificador institucional, p. ej. «001». */
+  codigoInst: string;
+  /** Entidad / pliego. */
+  entidad: string;
+  /** Unidad ejecutora. */
+  unidadEjecutora: string;
+  /** Código de la fuente de financiamiento, p. ej. «1». */
+  fuenteCodigo: string;
+  /** Fuente de financiamiento, p. ej. «Recursos ordinarios». */
+  fuente: string;
+  /** Categoría del gasto, p. ej. «Gastos corrientes». */
+  categoria: string;
+  /** Código del objeto del gasto, p. ej. «01.09». */
+  objetoCodigo: string;
+  /** Objeto del gasto (genérica), p. ej. «Gastos variables y ocasionales». */
+  objeto: string;
+  /** Asignación presupuestaria por año (mismo orden que `ESTRUCTURA_GASTOS_ANIOS`). */
+  asignacion: readonly number[];
+}
+
+/** Entidad / pliego con su código institucional y su unidad ejecutora (se autocompletan al elegir la entidad). */
+export interface EntidadPliego {
+  codigo: string;
+  nombre: string;
+  unidadEjecutora: string;
+}
+
+/** Un catálogo cuyo código se autocompleta al elegir la descripción (fuente de financiamiento, objeto del gasto). */
+export interface ItemConCodigo {
+  codigo: string;
+  nombre: string;
+}
+
+/** Entidades / pliegos del Anexo: al elegir una, se rellenan su código institucional y su unidad ejecutora. */
+export const ENTIDADES_PLIEGO: EntidadPliego[] = [
+  { codigo: '001', nombre: 'Ministerio de Vivienda, Contrucción y Saneamiento', unidadEjecutora: 'Ministerio de Vivienda, Contrucción y Saneamiento - Administración General' },
+  { codigo: '002', nombre: 'Ministerio de Economía y Finanzas', unidadEjecutora: 'Ministerio de Economía y Finanzas - Administración General' },
+  { codigo: '003', nombre: 'Ministerio de Educación', unidadEjecutora: 'Ministerio de Educación - Administración General' },
+];
+
+/** Fuentes de financiamiento del Anexo con su código (se autocompleta al elegir la fuente). */
+export const FUENTES_FINANCIAMIENTO_COD: ItemConCodigo[] = [
+  { codigo: '1', nombre: 'Recursos ordinarios' },
+  { codigo: '2', nombre: 'Recursos directamente recaudados' },
+  { codigo: '3', nombre: 'Recursos por operaciones oficiales de crédito' },
+  { codigo: '4', nombre: 'Donaciones y transferencias' },
+  { codigo: '5', nombre: 'Recursos determinados' },
+];
+
+/** Categorías del gasto del Anexo (sin código). */
+export const CATEGORIAS_GASTO_ANEXO = ['Gastos corrientes', 'Gastos de capital', 'Servicio de la deuda'] as const;
+
+/** Objetos del gasto del Anexo con su código (se autocompleta al elegir el objeto). */
+export const OBJETOS_GASTO_COD: ItemConCodigo[] = [
+  { codigo: '01.01', nombre: 'Personal administrativo' },
+  { codigo: '01.09', nombre: 'Gastos variables y ocasionales' },
+  { codigo: '02.03', nombre: 'Bienes y servicios' },
+  { codigo: '03.05', nombre: 'Otros gastos' },
+  { codigo: '06.02', nombre: 'Adquisición de activos no financieros' },
+];
+
+/** Filas de ejemplo del diseño (Anexo 1). Los textos van tal cual; la grilla los muestra en mayúscula. */
+export const ESTRUCTURA_ANEXO_FILAS: EstructuraAnexoFila[] = [
+  { codigoInst: '001', entidad: 'Ministerio de Vivienda, Contrucción y Saneamiento', unidadEjecutora: 'Ministerio de Vivienda, Contrucción y Saneamiento - Administración General', fuenteCodigo: '1', fuente: 'Recursos ordinarios', categoria: 'Gastos corrientes', objetoCodigo: '01.09', objeto: 'Gastos variables y ocasionales', asignacion: [880_200, 880_200, 880_200] },
+  { codigoInst: '001', entidad: 'Ministerio de Vivienda, Contrucción y Saneamiento', unidadEjecutora: 'Ministerio de Vivienda, Contrucción y Saneamiento - Administración General', fuenteCodigo: '1', fuente: 'Recursos ordinarios', categoria: 'Gastos corrientes', objetoCodigo: '01.01', objeto: 'Personal administrativo', asignacion: [4_610_888, 4_257_982, 4_251_982] },
+  { codigoInst: '001', entidad: 'Ministerio de Vivienda, Contrucción y Saneamiento', unidadEjecutora: 'Ministerio de Vivienda, Contrucción y Saneamiento - Administración General', fuenteCodigo: '1', fuente: 'Recursos ordinarios', categoria: 'Gastos corrientes', objetoCodigo: '02.03', objeto: 'Bienes y servicios', asignacion: [1_250_000, 1_250_000, 1_250_000] },
+  { codigoInst: '001', entidad: 'Ministerio de Vivienda, Contrucción y Saneamiento', unidadEjecutora: 'Ministerio de Vivienda, Contrucción y Saneamiento - Administración General', fuenteCodigo: '2', fuente: 'Recursos directamente recaudados', categoria: 'Gastos corrientes', objetoCodigo: '03.05', objeto: 'Otros gastos', asignacion: [320_500, 318_500, 319_500] },
+  { codigoInst: '001', entidad: 'Ministerio de Vivienda, Contrucción y Saneamiento', unidadEjecutora: 'Ministerio de Vivienda, Contrucción y Saneamiento - Administración General', fuenteCodigo: '2', fuente: 'Recursos directamente recaudados', categoria: 'Gastos de capital', objetoCodigo: '06.02', objeto: 'Adquisición de activos no financieros', asignacion: [2_100_000, 2_100_000, 2_100_000] },
+];
+
 /** Filas de ejemplo del diseño (Gastos). */
 export const ESTRUCTURA_GASTOS_FILAS: EstructuraGastoFila[] = [
   { fuente: '1. Recursos ordinarios', categoria: '5. Gastos corrientes', generica: '1. Personal y obligaciones sociales', asignacion: [183_115_348, 183_313_009, 184_043_956] },

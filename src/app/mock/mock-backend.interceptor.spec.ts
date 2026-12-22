@@ -141,22 +141,31 @@ describe('mockBackendInterceptor', () => {
     expect(eliminar.error?.error.message).toContain('observada');
   }));
 
-  it('ofrece el tipo de documento SRMA y lo elabora solo con sustento (sin cuenta bancaria)', fakeAsync(() => {
-    const carla = entrar('33333333');
+  it('el configurador del proceso (Juan) crea un SRMA y lo elabora directamente (sin sustento ni cuenta bancaria)', fakeAsync(() => {
+    // En este proceso el «Creador» es el perfil CONFIGURADOR (Juan), que actúa como creador en el flujo.
+    const juan = entrar('11111111');
 
-    const tipos = esperar(http.get<{ codigo: string; id: string }[]>(`${API}/tipos-documento`, { headers: carla }));
+    const tipos = esperar(http.get<{ codigo: string; id: string }[]>(`${API}/tipos-documento`, { headers: juan }));
     const srma = tipos.valor!.find((t) => t.codigo === 'SRMA');
     expect(srma).toBeTruthy();
 
-    const creada = esperar(http.post<SolicitudResponse>(`${API}/solicitudes`, { tipoDocumentoId: srma!.id, tipoAccion: 'modificacion', organoLinea: 'OGA', justificacion: 'Modificación de metas físicas.' }, { headers: carla }));
+    // La estructura de gastos grabada en la grilla viaja con la solicitud y se conserva (se restaura al abrir el documento).
+    const estructura = { gastos: [{ tipo: '1. Redistribución en la misma fuente', confirmado: true }], anexo: [] };
+    const creada = esperar(http.post<SolicitudResponse>(`${API}/solicitudes`, { tipoDocumentoId: srma!.id, tipoAccion: 'modificacion', organoLinea: 'OGA', justificacion: 'Modificación de metas físicas.', estructura }, { headers: juan }));
     const id = creada.valor!.id;
     expect(creada.valor?.catDocumento?.codigo).toBe('SRMA');
+    expect(creada.valor?.detalleModificacion?.gastos.length).toBe(1);
 
-    // Sin sustento no se puede elaborar; con sustento sí (SRMA no exige detalle de cuenta).
-    expect(esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: carla })).error?.status).toBe(400);
-    esperar(http.post(`${API}/solicitudes/${id}/sustentos`, archivo(), { headers: carla }));
-    const elaborada = esperar(http.patch<{ numero: string }>(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: carla }));
+    // SRMA elabora directamente desde su propia estructura: no exige sustento ni detalle de cuenta (a diferencia de SRCB).
+    const elaborada = esperar(http.patch<{ numero: string }>(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'ELABORADO' }, { headers: juan }));
     expect(elaborada.valor?.numero).toMatch(/^PMA-SRMA-\d{5}-\d{4}-MEF-OGA$/);
+
+    // Y lo verifica (el configurador recorre el flujo del creador).
+    const verificada = esperar(http.patch(`${API}/solicitudes/${id}/estado`, { estadoNuevo: 'VERIFICADO' }, { headers: juan }));
+    expect(verificada.error).toBeUndefined();
+    const detalle = esperar(http.get<SolicitudResponse>(`${API}/solicitudes/${id}`, { headers: juan }));
+    expect(detalle.valor?.estado).toBe('VERIFICADO');
+    expect(detalle.valor?.detalleModificacion?.gastos.length).toBe(1);
   }));
 
   it('deja pasar lo que no es de la API (los assets)', () => {

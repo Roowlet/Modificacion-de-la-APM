@@ -32,7 +32,7 @@
       @if (elaborado()) {
         <section class="grid gap-siaf-md lg:grid-cols-[1fr_360px]">
           <siaf-solicitude-info-card [fields]="camposEntidad()" [captureOpenDate]="true" />
-          <siaf-document-summary-card [documentNumber]="numeroDocumento()" [status]="estadoDocumento()" />
+          <siaf-document-summary-card [documentNumber]="numeroDocumentoCorto()" [status]="estadoDocumento()" />
         </section>
       } @else {
         <siaf-solicitude-info-card [fields]="camposEntidad()" [captureOpenDate]="true" />
@@ -40,7 +40,7 @@
 
       <!-- ── Registro de estructura de gastos (maqueta visual) · el título va dentro, sobre la grilla ── -->
       <siaf-solicitude-form-card>
-        <siaf-estructura-gastos />
+        <siaf-estructura-gastos [estructuraInicial]="estructuraCargada()" (calculado)="gridCalculado.set($event)" />
       </siaf-solicitude-form-card>
 
       <!-- ── Detalle de modificación y documento de sustento (diseño: tarjeta sin título, dos bloques) ── -->
@@ -108,7 +108,7 @@
     [snackbarVariant]="aviso()"
     [snackbarOpen]="avisoAbierto()"
     requestType="modificación"
-    [requestNumber]="numeroDocumento()"
+    [requestNumber]="numeroDocumentoCorto()"
     (saveConfirmed)="onConfirmarGrabar()"
     (verifyConfirmed)="onConfirmarVerificar()"
     (deleteConfirmed)="onConfirmarEliminar()"

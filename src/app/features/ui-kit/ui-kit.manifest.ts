@@ -6324,7 +6324,6 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "token": "--sys-gap-base-xs",
         "via": [
           "gap-siaf-xs",
-          "mt-siaf-xs",
           "px-siaf-xs",
           "py-siaf-xs"
         ]
@@ -6738,6 +6737,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "option"
       ],
       "atributos": [
+        "aria-disabled",
         "aria-hidden",
         "aria-label",
         "aria-orientation",

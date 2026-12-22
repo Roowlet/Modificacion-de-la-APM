@@ -44,6 +44,12 @@ export interface CuentaSolicitudDto {
   seccionesModificadas?: string[];
 }
 
+/** Taller: estructura de gastos grabada en una solicitud SRMA (ambos datasets: Gastos y Anexo 1). */
+export interface EstructuraModificacion {
+  gastos: unknown[];
+  anexo: unknown[];
+}
+
 export interface CreateSolicitudDto {
   /** Apunta al catDocumento.id (SCC, SCMPC, STAA, SCA, SRAA). */
   tipoDocumentoId: string;
@@ -62,6 +68,8 @@ export interface CreateSolicitudDto {
   /** Documento origen para SRAA reversión — mapea a documentoOrigenId. */
   solicitudReferenciaId?: string;
   cuentas: CuentaSolicitudDto[];
+  /** SRMA — estructura de gastos (Gastos y Anexo 1) grabada con la solicitud. */
+  estructura?: EstructuraModificacion | null;
 }
 
 export interface CambiarEstadoDto {
@@ -312,6 +320,8 @@ export interface SolicitudResponse {
   detalleAsientoAjuste?: AsientoAjusteResponse | null; // SRAA
   /** Taller: cuenta bancaria propuesta en la solicitud SRCB (proceso de ejemplo). */
   detalleCuentaBancaria?: (CuentaBancariaDatos & { documentoId: string }) | null; // SRCB
+  /** Taller: estructura de gastos grabada en la solicitud SRMA (proceso Modificación de la APM). */
+  detalleModificacion?: EstructuraModificacion | null; // SRMA
   detalleConfiguracionMensual?: {
     documentoId: string;
     periodoContableId: string;
@@ -683,7 +693,7 @@ export class SolicitudesApiService {
   /** PATCH /solicitudes/:id — actualizar campos editables (CREADOR en OBSERVADO/ELABORADO). */
   actualizar(
     id: string,
-    dto: { justificacion?: string; organoLinea?: string },
+    dto: { justificacion?: string; organoLinea?: string; estructura?: EstructuraModificacion | null },
   ): Observable<SolicitudResponse> {
     return this.http.patch<SolicitudResponse>(`${this.base}/solicitudes/${id}`, dto);
   }

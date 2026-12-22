@@ -3,7 +3,7 @@ import { Observable, of, throwError, timer } from 'rxjs';
 import { delay, mergeMap } from 'rxjs/operators';
 
 import type { CambiarPerfilResponse, LoginResponse, PerfilItem } from '../core/api/auth-api.service';
-import type { SolicitudResponse } from '../core/api/solicitudes-api.service';
+import type { EstructuraModificacion, SolicitudResponse } from '../core/api/solicitudes-api.service';
 import { APP_CONFIG } from '../core/config/app.config';
 import type { EstadoDocumento } from '../core/models/documento.model';
 import type { CuentaBancariaDatos } from '../modules/tesoreria/cuentas-bancarias/models/cuenta-bancaria.model';
@@ -92,6 +92,16 @@ function rolDe(perfil: PerfilItem): { codigo: string; nombre: string } {
   return { codigo: perfil.rolCodigo, nombre: perfil.rol };
 }
 
+/**
+ * Rol operativo del perfil para las reglas del flujo: el configurador del proceso (CONFIGURADOR)
+ * actúa como creador. Devuelve `null` para perfiles sin permiso de operación (p. ej. visualizadores).
+ */
+function rolOperativo(perfil: PerfilItem): 'CREADOR' | 'APROBADOR' | null {
+  if (perfil.rolCodigo === 'APROBADOR') return 'APROBADOR';
+  if (perfil.rolCodigo === 'CREADOR' || perfil.rolCodigo === 'CONFIGURADOR') return 'CREADOR';
+  return null;
+}
+
 // ─── Autenticación ─────────────────────────────────────────────────
 
 /** Agrega el nombre completo del usuario a su perfil (para mostrarlo en la barra y la trazabilidad). */
@@ -164,7 +174,7 @@ const tiposDocumento: Manejador = () => ok([
 
 function visibles(datos: DatosTaller, sesion: Sesion): NotificacionMock[] {
   return datos.notificaciones
-    .filter((n) => (n.paraUsuarioId ? n.paraUsuarioId === sesion.usuario.id : n.paraRolCodigo === sesion.perfil.rolCodigo))
+    .filter((n) => (n.paraUsuarioId ? n.paraUsuarioId === sesion.usuario.id : n.paraRolCodigo === rolOperativo(sesion.perfil)))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
@@ -253,8 +263,8 @@ const detalleSolicitud: Manejador = ({ datos, params }) => {
 
 const crearSolicitud: Manejador = ({ req, datos, sesion }) => {
   if (!sesion) return error(401, 'Sesión expirada.');
-  if (sesion.perfil.rolCodigo !== 'CREADOR') return error(403, 'Solo un creador puede registrar solicitudes.');
-  const dto = (req.body ?? {}) as { tipoDocumentoId?: string; tipoAccion?: string; organoLinea?: string; justificacion?: string };
+  if (rolOperativo(sesion.perfil) !== 'CREADOR') return error(403, 'Solo un creador puede registrar solicitudes.');
+  const dto = (req.body ?? {}) as { tipoDocumentoId?: string; tipoAccion?: string; organoLinea?: string; justificacion?: string; estructura?: EstructuraModificacion | null };
   const catDocumento = tipoDocumentoPorId(dto.tipoDocumentoId);
   const ahora = new Date().toISOString();
   const id = nuevoId(datos, 'sol');
@@ -273,6 +283,7 @@ const crearSolicitud: Manejador = ({ req, datos, sesion }) => {
     updatedAt: ahora,
     itemsCuenta: [],
     detalleCuentaBancaria: null,
+    detalleModificacion: dto.estructura ?? null,
     sustentos: [],
     historialEstados: [filaHistorial(datos, null, 'NUEVO', ahora, sesion.usuario, rolDe(sesion.perfil))],
   };
@@ -284,10 +295,11 @@ const crearSolicitud: Manejador = ({ req, datos, sesion }) => {
 const actualizarSolicitud: Manejador = ({ req, datos, params, sesion }) => {
   const s = buscarSolicitud(datos, params[0]);
   if (!s) return error(404, 'La solicitud no existe.');
-  if (sesion?.perfil.rolCodigo !== 'CREADOR') return error(403, 'Solo el creador puede editar la solicitud.');
+  if (!sesion || rolOperativo(sesion.perfil) !== 'CREADOR') return error(403, 'Solo el creador puede editar la solicitud.');
   if (!['ELABORADO', 'OBSERVADO'].includes(s.estado)) return error(409, 'Solo se edita una solicitud elaborada u observada.');
-  const dto = (req.body ?? {}) as { justificacion?: string; organoLinea?: string };
+  const dto = (req.body ?? {}) as { justificacion?: string; organoLinea?: string; estructura?: EstructuraModificacion | null };
   s.asuntoMotivo = `[${dto.organoLinea ?? ''}] ${dto.justificacion ?? ''}`;
+  if (dto.estructura !== undefined) s.detalleModificacion = dto.estructura;
   s.updatedAt = new Date().toISOString();
   guardarDatos(datos);
   return ok(s);
@@ -358,8 +370,8 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
   if (!s) return error(404, 'La solicitud no existe.');
   const dto = (req.body ?? {}) as { estadoNuevo?: EstadoDocumento; comentario?: string; motivo?: string };
   const nuevo = dto.estadoNuevo;
-  const rol = sesion.perfil.rolCodigo as 'CREADOR' | 'APROBADOR';
-  const permitidos = TRANSICIONES[rol]?.[s.estado] ?? [];
+  const rol = rolOperativo(sesion.perfil);
+  const permitidos = rol ? TRANSICIONES[rol]?.[s.estado] ?? [] : [];
   if (!nuevo || !permitidos.includes(nuevo)) {
     return error(409, `No se puede pasar de ${s.estado} a ${nuevo ?? '—'} con el perfil ${sesion.perfil.rol}.`);
   }
@@ -369,10 +381,12 @@ const cambiarEstado: Manejador = ({ req, datos, params, sesion }) => {
     return error(409, 'No se puede eliminar una solicitud que fue observada.');
   }
   if (nuevo === 'ELABORADO') {
-    // El detalle estructurado de cuenta solo aplica al proceso de ejemplo (SRCB); otros documentos (p.ej. SRMA)
-    // solo exigen el sustento para elaborar.
-    if (s.catDocumento?.codigo === 'SRCB' && !s.detalleCuentaBancaria) return error(400, 'Registre los datos de la cuenta bancaria.');
-    if (!(s.sustentos ?? []).length) return error(400, 'Adjunte el documento de sustento.');
+    // El proceso de ejemplo (SRCB) exige detalle de cuenta y sustento para elaborar; otros documentos
+    // (p. ej. SRMA) se elaboran directamente desde su propia estructura, sin esos requisitos.
+    if (s.catDocumento?.codigo === 'SRCB') {
+      if (!s.detalleCuentaBancaria) return error(400, 'Registre los datos de la cuenta bancaria.');
+      if (!(s.sustentos ?? []).length) return error(400, 'Adjunte el documento de sustento.');
+    }
   }
 
   const ahora = new Date().toISOString();

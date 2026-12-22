@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, forwardRef, inject, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, EventEmitter, forwardRef, inject, Injector, Input, OnChanges, OnDestroy, Output, signal, SimpleChanges, ViewChild } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 
 import { IconComponent } from '../icon/icon.component';
@@ -111,6 +111,7 @@ export type TextFieldState = 'enabled' | 'error' | 'success';
 
         @if (type === 'select') {
           <button
+            #selectTrigger
             class="flex h-10 w-full items-center rounded-siaf-md border bg-surface px-siaf-md text-left text-sm text-text outline-none transition disabled:cursor-not-allowed disabled:border-[var(--sys-color-border-states-disabled)] disabled:bg-[var(--sys-color-bg-surfaces-disabled)] disabled:text-[var(--sys-color-text-neutral-disabled)]"
             [class]="controlClass"
             type="button"
@@ -140,7 +141,18 @@ export type TextFieldState = 'enabled' | 'error' | 'success';
 
           @if (selectOpen) {
             <button class="fixed inset-0 z-30 cursor-default bg-transparent" type="button" data-capa-cierre tabindex="-1" aria-hidden="true" (mousedown)="$event.preventDefault()" (click)="closeSelect()"></button>
-            <div class="relative z-40 mt-siaf-xs sm:absolute sm:left-0 sm:right-0 sm:top-[calc(100%+4px)] sm:mt-0" siafFoco [siafFocoAtrapar]="false" (siafFocoEscape)="closeSelect()" (siafFocoSalida)="closeSelect()">
+            <div
+              #selectPanel
+              class="fixed z-40"
+              [style.top.px]="overlay()?.top"
+              [style.left.px]="overlay()?.left"
+              [style.width.px]="overlay()?.width"
+              [style.visibility]="overlay() ? 'visible' : 'hidden'"
+              siafFoco
+              [siafFocoAtrapar]="false"
+              (siafFocoEscape)="closeSelect()"
+              (siafFocoSalida)="closeSelect()"
+            >
               <siaf-select-options
                 [options]="selectOptions"
                 [selectedValue]="selectValue"
@@ -151,6 +163,7 @@ export type TextFieldState = 'enabled' | 'error' | 'success';
           }
         } @else if (type === 'select-multiple') {
           <button
+            #selectTrigger
             class="flex min-h-10 w-full flex-wrap items-center gap-siaf-xs rounded-siaf-md px-siaf-md py-siaf-xs text-left text-sm outline-none transition"
             [class]="controlClass"
             type="button"
@@ -199,7 +212,18 @@ export type TextFieldState = 'enabled' | 'error' | 'success';
 
           @if (selectOpen) {
             <button class="fixed inset-0 z-30 cursor-default bg-transparent" type="button" data-capa-cierre tabindex="-1" aria-hidden="true" (mousedown)="$event.preventDefault()" (click)="closeSelect()"></button>
-            <div class="relative z-40 mt-siaf-xs sm:absolute sm:left-0 sm:right-0 sm:top-[calc(100%+4px)] sm:mt-0" siafFoco [siafFocoAtrapar]="false" (siafFocoEscape)="closeSelect()" (siafFocoSalida)="closeSelect()">
+            <div
+              #selectPanel
+              class="fixed z-40"
+              [style.top.px]="overlay()?.top"
+              [style.left.px]="overlay()?.left"
+              [style.width.px]="overlay()?.width"
+              [style.visibility]="overlay() ? 'visible' : 'hidden'"
+              siafFoco
+              [siafFocoAtrapar]="false"
+              (siafFocoEscape)="closeSelect()"
+              (siafFocoSalida)="closeSelect()"
+            >
               <siaf-select-options
                 [options]="selectOptions"
                 [selectedValues]="selectValues"
@@ -270,8 +294,21 @@ export type TextFieldState = 'enabled' | 'error' | 'success';
   `,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class TextFieldComponent implements OnChanges, ControlValueAccessor {
+export class TextFieldComponent implements OnChanges, OnDestroy, ControlValueAccessor {
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly injector = inject(Injector);
+
+  @ViewChild('selectTrigger') private selectTrigger?: ElementRef<HTMLElement>;
+  @ViewChild('selectPanel') private selectPanel?: ElementRef<HTMLElement>;
+
+  /**
+   * Posición del desplegable del select como overlay `position: fixed`, calculada desde el botón disparador.
+   * Así la lista escapa de cualquier contenedor con scroll u `overflow` recortado (como la grilla de la estructura de
+   * gastos) sin que el padre tenga que tocar su `overflow`, que reseteaba el scroll. `null` hasta posicionarla: el panel
+   * queda oculto (`visibility: hidden`) para no parpadear en la esquina antes de anclarse.
+   */
+  readonly overlay = signal<{ top: number; left: number; width: number } | null>(null);
+  private readonly reposicionar = () => this.posicionarOverlay();
 
   @Input() label = '';
   @Input() placeholder = '';
@@ -572,6 +609,45 @@ export class TextFieldComponent implements OnChanges, ControlValueAccessor {
 
     this.selectOpen = !this.selectOpen;
     this.focused = this.selectOpen;
+    if (this.selectOpen) this.abrirOverlay();
+    else this.cerrarOverlay();
+    this.cdr.markForCheck();
+  }
+
+  /**
+   * Abre el overlay. Lo posiciona ya mismo con el rect del botón (altura estimada) para que el panel se pinte visible
+   * y `siafFoco` pueda llevar el foco a la opción elegida; tras pintarse lo re-ancla con la altura real (importa al
+   * abrir hacia arriba). Escucha scroll/resize para seguir al botón.
+   */
+  private abrirOverlay(): void {
+    this.posicionarOverlay();
+    afterNextRender(() => this.posicionarOverlay(), { injector: this.injector });
+    window.addEventListener('scroll', this.reposicionar, true);
+    window.addEventListener('resize', this.reposicionar);
+  }
+
+  /** Cierra el overlay: deja de escuchar y olvida la posición. */
+  private cerrarOverlay(): void {
+    window.removeEventListener('scroll', this.reposicionar, true);
+    window.removeEventListener('resize', this.reposicionar);
+    this.overlay.set(null);
+  }
+
+  /**
+   * Ancla el desplegable al botón: debajo por defecto, o arriba si no entra abajo y hay más sitio encima.
+   * El ancho iguala al del campo; se recorta al viewport para no desbordar por los lados.
+   */
+  private posicionarOverlay(): void {
+    const boton = this.selectTrigger?.nativeElement;
+    if (!this.selectOpen || !boton) return;
+    const r = boton.getBoundingClientRect();
+    const margen = 4;
+    const alto = this.selectPanel?.nativeElement.offsetHeight ?? 288;
+    const espacioAbajo = window.innerHeight - r.bottom;
+    const arriba = espacioAbajo < alto + margen && r.top > espacioAbajo;
+    const top = arriba ? Math.max(margen, r.top - alto - margen) : r.bottom + margen;
+    const left = Math.max(margen, Math.min(r.left, window.innerWidth - r.width - margen));
+    this.overlay.set({ top, left, width: r.width });
     this.cdr.markForCheck();
   }
 
@@ -585,8 +661,13 @@ export class TextFieldComponent implements OnChanges, ControlValueAccessor {
   closeSelect(): void {
     this.selectOpen = false;
     this.focused = false;
+    this.cerrarOverlay();
     this.onTouched();
     this.cdr.markForCheck();
+  }
+
+  ngOnDestroy(): void {
+    this.cerrarOverlay();
   }
 
   onOptionSelected(value: string): void {

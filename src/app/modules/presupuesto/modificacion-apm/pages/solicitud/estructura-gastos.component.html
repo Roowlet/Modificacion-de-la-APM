@@ -17,7 +17,7 @@
     <div class="flex min-w-0 flex-1 flex-col gap-siaf-md">
       <!-- El título va aquí, sobre el buscador (no como cabecera de toda la tarjeta), como en el diseño -->
       <h2 class="m-0 flex min-h-10 items-center text-base font-bold uppercase tracking-[0.02px] text-text">
-        Registro de estructura de gastos
+        {{ tituloGrilla() }}
       </h2>
 
       <!-- Buscador del kit: campo con lupa + Filtrar + Más opciones -->
@@ -38,9 +38,18 @@
           <thead>
             <!-- Fila 1: grupos -->
             <tr>
-              <th class="eg-th" [style.minWidth.px]="180">Clasificador fuente de financiamiento</th>
+              @if (esAnexo()) {
+                <th colspan="3" class="eg-th eg-th--group" [style.minWidth.px]="300">Clasificador institucional</th>
+                <th colspan="2" class="eg-th eg-th--group" [style.minWidth.px]="280">Clasificador fuente de financiamiento</th>
+              } @else {
+                <th class="eg-th" [style.minWidth.px]="180">Clasificador fuente de financiamiento</th>
+              }
               <th rowspan="2" class="eg-th" [style.minWidth.px]="140">Categoría del gasto</th>
-              <th class="eg-th" [style.minWidth.px]="220">Clasificador objeto del gasto</th>
+              @if (esAnexo()) {
+                <th colspan="2" class="eg-th eg-th--group" [style.minWidth.px]="280">Clasificador objeto del gasto</th>
+              } @else {
+                <th class="eg-th" [style.minWidth.px]="220">Clasificador objeto del gasto</th>
+              }
               <th colspan="3" class="eg-th eg-th--group">Asignación presupuestaria</th>
               <th rowspan="2" class="eg-th" [style.width.px]="350" [style.minWidth.px]="350" [style.maxWidth.px]="350">Tipo de modificación</th>
               <th colspan="3" class="eg-th eg-th--group">Ajuste de la entidad/pliego</th>
@@ -49,8 +58,21 @@
             </tr>
             <!-- Fila 2: columnas por año -->
             <tr>
-              <th class="eg-th" [style.minWidth.px]="180">Fuente de financiamiento</th>
-              <th class="eg-th" [style.minWidth.px]="220">Genérica</th>
+              @if (esAnexo()) {
+                <th class="eg-th" [style.minWidth.px]="90">Código</th>
+                <th class="eg-th" [style.minWidth.px]="300">Entidad/Pliego</th>
+                <th class="eg-th" [style.minWidth.px]="320">Unidad ejecutora</th>
+                <th class="eg-th" [style.minWidth.px]="90">Código</th>
+                <th class="eg-th" [style.minWidth.px]="200">Fuente de financiamiento</th>
+              } @else {
+                <th class="eg-th" [style.minWidth.px]="180">Fuente de financiamiento</th>
+              }
+              @if (esAnexo()) {
+                <th class="eg-th" [style.minWidth.px]="90">Código</th>
+                <th class="eg-th" [style.minWidth.px]="240">Objeto del gasto</th>
+              } @else {
+                <th class="eg-th" [style.minWidth.px]="220">Genérica</th>
+              }
               @for (anio of anios; track anio) {
                 <th class="eg-th eg-th--year" [style.minWidth.px]="140">{{ anio }}</th>
               }
@@ -66,21 +88,53 @@
           <tbody>
             @for (fila of filas(); track $index; let f = $index) {
               <tr>
-                <!-- Clasificación: texto fijo en las filas del diseño; selects en las filas agregadas -->
+                <!-- Clasificador institucional (solo Anexo 1): código, entidad/pliego y unidad ejecutora -->
+                @if (esAnexo()) {
+                  @if (fila.esNueva) {
+                    <!-- Código: se autocompleta al elegir la Entidad/Pliego (solo lectura). -->
+                    <td class="eg-td" [style.minWidth.px]="90">{{ fila.codigoInst }}</td>
+                    <td class="eg-td" [style.minWidth.px]="300">
+                      <siaf-input class="block w-full" type="select" placeholder="Entidad/Pliego" [options]="entidadPliegoOptions" [value]="fila.entidad ?? ''" (valueChange)="onClasificacionChange(f, 'entidad', $event)" />
+                    </td>
+                    <td class="eg-td" [style.minWidth.px]="320">
+                      <siaf-input class="block w-full" type="select" placeholder="Unidad ejecutora" [options]="unidadEjecutoraOptions" [value]="fila.unidadEjecutora ?? ''" (valueChange)="onClasificacionChange(f, 'unidadEjecutora', $event)" />
+                    </td>
+                  } @else {
+                    <td class="eg-td" [style.minWidth.px]="90">{{ fila.codigoInst }}</td>
+                    <td class="eg-td" [style.minWidth.px]="300">{{ fila.entidad }}</td>
+                    <td class="eg-td" [style.minWidth.px]="320">{{ fila.unidadEjecutora }}</td>
+                  }
+                }
+
+                <!-- Clasificación: texto fijo en las filas del diseño; selects/inputs en las filas agregadas -->
                 @if (fila.esNueva) {
-                  <td class="eg-td" [style.minWidth.px]="180">
-                    <siaf-input class="block w-full" type="select" placeholder="Fuente de financiamiento" [options]="fuenteOptions" [value]="fila.fuente" (valueChange)="onClasificacionChange(f, 'fuente', $event)" />
+                  @if (esAnexo()) {
+                    <!-- Código: se autocompleta al elegir la Fuente de financiamiento (solo lectura). -->
+                    <td class="eg-td" [style.minWidth.px]="90">{{ fila.fuenteCodigo }}</td>
+                  }
+                  <td class="eg-td" [style.minWidth.px]="esAnexo() ? 200 : 180">
+                    <siaf-input class="block w-full" type="select" placeholder="Fuente de financiamiento" [options]="esAnexo() ? fuenteAnexoOptions : fuenteOptions" [value]="fila.fuente" (valueChange)="onClasificacionChange(f, 'fuente', $event)" />
                   </td>
                   <td class="eg-td" [style.minWidth.px]="140">
-                    <siaf-input class="block w-full" type="select" placeholder="Categoría del gasto" [options]="categoriaOptions" [value]="fila.categoria" (valueChange)="onClasificacionChange(f, 'categoria', $event)" />
+                    <siaf-input class="block w-full" type="select" placeholder="Categoría del gasto" [options]="esAnexo() ? categoriaAnexoOptions : categoriaOptions" [value]="fila.categoria" (valueChange)="onClasificacionChange(f, 'categoria', $event)" />
                   </td>
-                  <td class="eg-td" [style.minWidth.px]="220">
-                    <siaf-input class="block w-full" type="select" placeholder="Genérica" [options]="genericaOptions" [value]="fila.generica" (valueChange)="onClasificacionChange(f, 'generica', $event)" />
+                  @if (esAnexo()) {
+                    <!-- Código: se autocompleta al elegir el Objeto del gasto (solo lectura). -->
+                    <td class="eg-td" [style.minWidth.px]="90">{{ fila.objetoCodigo }}</td>
+                  }
+                  <td class="eg-td" [style.minWidth.px]="esAnexo() ? 240 : 220">
+                    <siaf-input class="block w-full" type="select" [placeholder]="esAnexo() ? 'Objeto del gasto' : 'Genérica'" [options]="esAnexo() ? objetoAnexoOptions : genericaOptions" [value]="fila.generica" (valueChange)="onClasificacionChange(f, 'generica', $event)" />
                   </td>
                 } @else {
-                  <td class="eg-td" [style.minWidth.px]="180">{{ fila.fuente }}</td>
+                  @if (esAnexo()) {
+                    <td class="eg-td" [style.minWidth.px]="90">{{ fila.fuenteCodigo }}</td>
+                  }
+                  <td class="eg-td" [style.minWidth.px]="esAnexo() ? 200 : 180">{{ fila.fuente }}</td>
                   <td class="eg-td" [style.minWidth.px]="140">{{ fila.categoria }}</td>
-                  <td class="eg-td" [style.minWidth.px]="220">{{ fila.generica }}</td>
+                  @if (esAnexo()) {
+                    <td class="eg-td" [style.minWidth.px]="90">{{ fila.objetoCodigo }}</td>
+                  }
+                  <td class="eg-td" [style.minWidth.px]="esAnexo() ? 240 : 220">{{ fila.generica }}</td>
                 }
                 @for (anio of anios; track anio; let i = $index) {
                   <td class="eg-td eg-num" [style.minWidth.px]="140">{{ formatoMonto(fila.asignacion[i]) }}</td>
@@ -149,7 +203,7 @@
 
             <!-- Fila TOTAL -->
             <tr>
-              <td colspan="3" class="eg-td eg-td--total eg-num">TOTAL</td>
+              <td [attr.colspan]="esAnexo() ? 8 : 3" class="eg-td eg-td--total eg-num">TOTAL</td>
               @for (anio of anios; track anio; let i = $index) {
                 <td class="eg-td eg-td--total eg-num" [style.minWidth.px]="140">{{ totalesAsignacion()[i] }}</td>
               }

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Observable, of } from 'rxjs';
 import { map, switchMap } from 'rxjs/operators';
@@ -15,7 +15,7 @@ import { DetailHistoryTabsComponent } from '../../../../../shared/components/det
 import { HistorialSource, buildCurrentComment, buildHistoryEntries } from '../../../../../shared/components/detail-history-tabs/detail-history-tabs.utils';
 import { RequestApprovalModalsComponent } from '../../../../../shared/components/request-approval-modals/request-approval-modals.component';
 import { SolicitudeFormCardComponent } from '../../../../../shared/components/solicitude-form-card/solicitude-form-card.component';
-import { EstructuraGastosComponent } from './estructura-gastos.component';
+import { EstructuraGastosComponent, EstructuraGastosSnapshot } from './estructura-gastos.component';
 import { SolicitudeHeaderState } from '../../../../../shared/components/solicitude-header/solicitude-header.component';
 import { SolicitudeInfoCardComponent, SolicitudeInfoField } from '../../../../../shared/components/solicitude-info-card/solicitude-info-card.component';
 import { SolicitudePageLayoutComponent } from '../../../../../shared/components/solicitude-page-layout/solicitude-page-layout.component';
@@ -28,18 +28,26 @@ import { TextAreaControlComponent } from '../../../../../shared/ui/text-area-con
 import { UploadSideNavComponent } from '../../../../../shared/ui/upload-side-nav/upload-side-nav.component';
 import { UploadedFileCardComponent, UploadedFileInfo } from '../../../../../shared/ui/uploaded-file-card/uploaded-file-card.component';
 import { buildProcessBreadcrumbs } from '../../../../../shared/utils/breadcrumbs.util';
-import { crearSnapshotFormulario, hayCambiosRespectoAlSnapshot, identidadArchivo } from '../../../../../shared/utils/form-snapshot.util';
-import { MIN_CARACTERES_TEXTO_LIBRE, cumpleMinimoTextoLibre } from '../../../../../shared/utils/texto-libre.util';
+import { crearSnapshotFormulario, identidadArchivo } from '../../../../../shared/utils/form-snapshot.util';
+import { MIN_CARACTERES_TEXTO_LIBRE } from '../../../../../shared/utils/texto-libre.util';
 import { PROCESS_ID, PROCESS_ROUTE, REQUEST_SEGMENT } from '../../config/modificacion-apm.rutas';
 import { CODIGO_DOCUMENTO, NOMBRE_DOCUMENTO, TIPO_ACCION, TIPO_ACCION_LABEL } from '../../models/modificacion-apm.model';
+
+/** Correlativo corto del documento (p. ej. «0001») a partir del número formal; «—» si aún no tiene número. */
+function numeroCorto(numero: string | null | undefined): string {
+  if (!numero) return '—';
+  const grupo = numero.match(/-(\d{4,})-/);
+  return grupo ? String(Number(grupo[1])).padStart(4, '0') : numero;
+}
 
 /**
  * Solicitud de modificación de la APM (SRMA): página de solicitud sobre la plantilla `siaf-solicitude-page-layout`.
  *
- * A diferencia del proceso de ejemplo de cuentas bancarias, el documento no captura un detalle estructurado propio:
- * solo su justificación y el sustento (campos básicos). El flujo de estados es el genérico del taller.
+ * A diferencia del proceso de ejemplo de cuentas bancarias, el documento se elabora desde su propia
+ * estructura de gastos; el sustento es opcional. El flujo de estados es el genérico del taller.
  *
- * Grabar: crear la solicitud → subir el sustento → pasar a ELABORADO (genera el número).
+ * Grabar (se habilita con una fila de la grilla calculada): crear la solicitud → subir el sustento si lo hay
+ * → pasar a ELABORADO (genera el número).
  * El creador edita, verifica o elimina; el aprobador aprueba, observa o rechaza un documento VERIFICADO.
  */
 @Component({
@@ -92,6 +100,8 @@ export class ModificacionApmRequestComponent implements OnInit {
   readonly soloLectura = computed(() => this.elaborado() && !this.editando());
   readonly puedeVerificar = computed(() => ['ELABORADO', 'OBSERVADO'].includes(this.estado()));
   readonly numeroDocumento = computed(() => this.solicitud()?.numero ?? '');
+  /** Correlativo corto del documento (p. ej. «0001»), como lo muestra el diseño en la cabecera y la lista. */
+  readonly numeroDocumentoCorto = computed(() => numeroCorto(this.solicitud()?.numero));
 
   readonly headerState = computed<SolicitudeHeaderState>(() => {
     if (this.editando()) return 'edit';
@@ -118,14 +128,11 @@ export class ModificacionApmRequestComponent implements OnInit {
   });
 
   // ── Cabecera de la solicitud ──────────────────────────────────────
-  readonly camposEntidad = computed<SolicitudeInfoField[]>(() => {
-    const usuario = this.currentUser.user();
-    return [
-      { label: 'Fecha', value: '' },
-      { label: 'Unidad orgánica', value: (usuario.unidad ?? '').toUpperCase() },
-      { label: 'Entidad', value: (usuario.entidadSiglas ?? usuario.office).toUpperCase() },
-    ];
-  });
+  readonly camposEntidad = computed<SolicitudeInfoField[]>(() => [
+    { label: 'Fecha', value: '' },
+    { label: 'Ente rector', value: 'DIRECCIÓN GENERAL DE PRESUPUESTO PÚBLICO' },
+    { label: 'Entidad / Pliego', value: 'MINISTERIO DE VIVIENDA, CONTRUCCIÓN Y SANEAMIENTO' },
+  ]);
 
   // ── Formulario (campos básicos) ───────────────────────────────────
   readonly justificacion = signal('');
@@ -138,11 +145,18 @@ export class ModificacionApmRequestComponent implements OnInit {
     justificacion: this.justificacion().trim(),
     sustento: identidadArchivo(this.sustento() as { name: string; size?: number } | null),
   }));
-  private readonly hayCambios = computed(() => hayCambiosRespectoAlSnapshot(this.fotoEdicion(), this.fotoActual()));
 
-  readonly formValido = computed(() =>
-    !this.soloLectura() && cumpleMinimoTextoLibre(this.justificacion()) && !!this.sustento() && this.hayCambios(),
-  );
+  /** `true` cuando la grilla tiene al menos una fila calculada (tipo + monto confirmado con el check). */
+  readonly gridCalculado = signal(false);
+
+  /** Referencia a la grilla para tomar su instantánea al grabar. */
+  @ViewChild(EstructuraGastosComponent) private grid?: EstructuraGastosComponent;
+  /** Estructura de gastos grabada en la solicitud, para restaurarla al abrir el documento. */
+  readonly estructuraCargada = signal<EstructuraGastosSnapshot | null>(null);
+
+  // «Grabar» se habilita en cuanto la grilla tiene una fila calculada (tipo + monto confirmado
+  // con el check) y no es solo lectura. El sustento es opcional para SRMA.
+  readonly formValido = computed(() => !this.soloLectura() && this.gridCalculado());
 
   // ── Historial y trazabilidad (del historial de estados) ───────────
   private readonly fuentesHistorial = computed<HistorialSource[]>(() =>
@@ -165,10 +179,18 @@ export class ModificacionApmRequestComponent implements OnInit {
       const nombre = h?.creador ? `${h.creador.nombres} ${h.creador.apellidoPaterno} ${h.creador.apellidoMaterno}` : '';
       return { label, actionBy: nombre.toUpperCase(), date: h ? new Date(h.createdAt).toLocaleString('es-PE') : '' };
     };
-    const tercero = this.estado() === 'OBSERVADO'
+    // La modificación de la APM tiene cuatro pasos (diseño): Elaborado · Verificado · Validado · Aceptado.
+    // El flujo del taller no produce el estado VALIDADO, así que ese paso queda «No asignado aún» (como en el diseño);
+    // el cuarto paso (aceptación final) refleja la decisión del aprobador, o la excepción (observado/rechazado).
+    const cuarto = this.estado() === 'OBSERVADO'
       ? quien('OBSERVADO', 'Observado por')
-      : this.estado() === 'RECHAZADO' ? quien('RECHAZADO', 'Rechazado por') : quien('APROBADO', 'Aprobado por');
-    return [quien('ELABORADO', 'Elaborado por'), quien('VERIFICADO', 'Verificado por'), tercero];
+      : this.estado() === 'RECHAZADO' ? quien('RECHAZADO', 'Rechazado por') : quien('APROBADO', 'Aceptado por');
+    return [
+      quien('ELABORADO', 'Elaborado por'),
+      quien('VERIFICADO', 'Verificado por'),
+      quien('VALIDADO', 'Validado por'),
+      cuarto,
+    ];
   });
 
   // ── Modales y avisos ──────────────────────────────────────────────
@@ -217,6 +239,7 @@ export class ModificacionApmRequestComponent implements OnInit {
   onConfirmarGrabar(): void {
     this.modalGrabar.set(false);
     const archivo = this.sustento();
+    const estructura = this.grid?.snapshot() ?? null;
     const subirYElaborar = (id: string): Observable<unknown> =>
       of(null).pipe(
         switchMap(() => (archivo instanceof File ? this.sustentosApi.subir(id, archivo, 'sustento') : of(null))),
@@ -227,7 +250,7 @@ export class ModificacionApmRequestComponent implements OnInit {
 
     if (this.solicitudId) {
       const id = this.solicitudId;
-      this.solicitudesApi.actualizar(id, { justificacion: this.justificacion(), organoLinea: this.organo() })
+      this.solicitudesApi.actualizar(id, { justificacion: this.justificacion(), organoLinea: this.organo(), estructura })
         .pipe(switchMap(() => subirYElaborar(id)))
         .subscribe({
           next: () => { this.editando.set(false); this.mostrarAviso('creation-elaborated'); this.cargar(id); },
@@ -245,6 +268,7 @@ export class ModificacionApmRequestComponent implements OnInit {
       organoLinea: this.organo(),
       justificacion: this.justificacion(),
       cuentas: [],
+      estructura,
     }).pipe(
       switchMap((creada) => { this.solicitudId = creada.id; return subirYElaborar(creada.id).pipe(map(() => creada.id)); }),
     ).subscribe({
@@ -332,6 +356,7 @@ export class ModificacionApmRequestComponent implements OnInit {
   }
 
   private restaurarFormulario(s: SolicitudResponse | null): void {
+    this.estructuraCargada.set((s?.detalleModificacion as EstructuraGastosSnapshot | null) ?? null);
     this.justificacion.set((s?.asuntoMotivo ?? '').replace(/^\[[^\]]*\]\s*/, ''));
     const archivo = s?.sustentos?.find((x) => x.archivo?.nombreOriginal)?.archivo;
     this.sustento.set(archivo ? { name: archivo.nombreOriginal } : null);

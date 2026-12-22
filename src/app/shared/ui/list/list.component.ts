@@ -23,6 +23,8 @@ export interface ListItem {
   /** Identificador para la selección y los eventos; por defecto, el título. */
   id?: string;
   title: string;
+  /** `true` si no se puede elegir: se muestra atenuado, no recibe foco y no emite selección. */
+  disabled?: boolean;
   description?: string;
   /** Texto en mayúsculas sobre el título (Figma, 3 líneas con thumbnail). */
   overline?: string;
@@ -126,14 +128,17 @@ export interface ListSwitchChange {
           [class.shrink-0]="orientation === 'horizontal'"
           [class.border]="outlined"
           [class.border-[var(--sys-color-border-states-enabled)]]="outlined"
-          [class.cursor-pointer]="selectable"
+          [class.cursor-pointer]="selectable && !item.disabled"
+          [class.cursor-not-allowed]="selectable && item.disabled"
+          [class.opacity-50]="item.disabled"
           [class.transition-colors]="selectable"
-          [class.hover:bg-[var(--sys-color-bg-states-light-hover)]]="selectable && !esSeleccionado(item)"
-          [class.focus-visible:bg-[var(--sys-color-bg-states-light-focus)]]="selectable"
+          [class.hover:bg-[var(--sys-color-bg-states-light-hover)]]="selectable && !item.disabled && !esSeleccionado(item)"
+          [class.focus-visible:bg-[var(--sys-color-bg-states-light-focus)]]="selectable && !item.disabled"
           [class.bg-[var(--sys-color-bg-states-light-selected)]]="esSeleccionado(item)"
           [attr.role]="selectable ? 'option' : null"
           [attr.aria-selected]="selectable ? esSeleccionado(item) : null"
-          [attr.tabindex]="selectable ? (i === indiceTabulable ? 0 : -1) : null"
+          [attr.aria-disabled]="item.disabled ? true : null"
+          [attr.tabindex]="selectable && !item.disabled ? (i === indiceTabulable ? 0 : -1) : null"
           (focus)="enfocada.set(i)"
           [attr.data-id]="idDe(item)"
           (click)="elegir(item)"
@@ -261,7 +266,9 @@ export class ListComponent {
     const indice = this.enfocada();
     if (indice >= 0 && indice < this.items.length) return indice;
     const elegida = this.items.findIndex((item) => this.esSeleccionado(item));
-    return elegida >= 0 ? elegida : 0;
+    if (elegida >= 0) return elegida;
+    const primera = this.items.findIndex((item) => !item.disabled);
+    return primera >= 0 ? primera : 0;
   }
 
   get tamIcono(): number {
@@ -287,7 +294,7 @@ export class ListComponent {
   /** Flechas, Inicio y Fin recorren las opciones de una lista seleccionable; con el foco en un switch interno no mueven nada. */
   alNavegar(event: KeyboardEvent): void {
     if (!this.selectable) return;
-    const opciones = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(':scope > li[role="option"]'));
+    const opciones = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(':scope > li[role="option"]:not([aria-disabled="true"])'));
     const actual = opciones.indexOf(event.target as HTMLElement);
     if (actual < 0) return;
     const siguiente = (actual + 1) % opciones.length;
@@ -313,7 +320,7 @@ export class ListComponent {
   }
 
   elegir(item: ListItem): void {
-    if (!this.selectable) return;
+    if (!this.selectable || item.disabled) return;
     this.selectedId = this.idDe(item);
     this.selectedIdChange.emit(this.selectedId);
   }
