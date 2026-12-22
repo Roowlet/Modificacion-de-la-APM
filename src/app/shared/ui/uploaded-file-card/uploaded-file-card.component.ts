@@ -12,7 +12,8 @@ export type UploadedFileInfo = File | { name: string; size?: number };
  * acciones de reemplazar/quitar.
  *
  * Usarlo para mostrar el sustento PDF ya cargado de una solicitud; con `[readonly]` en modo consulta,
- * donde el adjunto se ve pero no se toca. Para elegir el archivo va `siaf-upload-side-nav`.
+ * donde el adjunto se ve pero no se toca, o con `[readonly]` + `[downloadable]` para dejar solo el botón de
+ * descargar (emite `downloaded`). Para elegir el archivo va `siaf-upload-side-nav`.
  *
  * Con `[error]` pasa al estado fallido del Figma (UI KIT, nodo 2612:9065): borde, ícono, nombre y
  * acciones en el tono de error, y el mensaje en lugar del peso. Mismos tokens que la tarjeta fallida
@@ -31,7 +32,8 @@ export type UploadedFileInfo = File | { name: string; size?: number };
  *   solicitudes.
  * - Para el avance de una subida en curso: usar las tarjetas de progreso de `siaf-uploader`.
  * @teclado
- * - **Tab**: recorre «Reemplazar archivo» y «Quitar archivo»; con `readonly` la tarjeta no recibe foco.
+ * - **Tab**: recorre «Reemplazar archivo» y «Quitar archivo» (o «Descargar archivo» con `[downloadable]`); con
+ *   `readonly` sin descarga la tarjeta no recibe foco.
  * - **Enter / Espacio**: ejecutan la acción del botón enfocado.
  * @accesibilidad
  * - **4.1.2 Nombre, función y valor (A)**: las acciones son `<button>` nativos con `aria-label` («Reemplazar archivo»,
@@ -96,6 +98,17 @@ export type UploadedFileInfo = File | { name: string; size?: number };
               <siaf-icon name="cancel" [size]="24" [class.text-text-muted]="!fallido" [class.text-[var(--sys-color-text-feedback-danger)]]="fallido" />
             </button>
           </div>
+        } @else if (downloadable && !fallido) {
+          <div class="flex shrink-0 items-center gap-1">
+            <button
+              class="inline-flex size-6 items-center justify-center rounded-siaf-sm transition hover:bg-surface-muted"
+              type="button"
+              aria-label="Descargar archivo"
+              (click)="downloaded.emit()"
+            >
+              <siaf-icon name="download" [size]="24" class="text-text-muted" />
+            </button>
+          </div>
         }
       </div>
     }
@@ -105,11 +118,14 @@ export type UploadedFileInfo = File | { name: string; size?: number };
 export class UploadedFileCardComponent {
   @Input() file: UploadedFileInfo | null = null;
   @Input() readonly = false;
+  /** En modo lectura, muestra el botón de descargar el archivo (emite `downloaded`). */
+  @Input() downloadable = false;
   /** Mensaje de error del archivo (ej. «No se pudo cargar el archivo»). Si trae texto, la tarjeta se muestra fallida. */
   @Input() error = '';
 
   @Output() replace = new EventEmitter<void>();
   @Output() removed = new EventEmitter<void>();
+  @Output() downloaded = new EventEmitter<void>();
 
   get fallido(): boolean {
     return this.error.trim().length > 0;

@@ -7,6 +7,7 @@ import { CREATE_DOCUMENT_OPTIONS, REQUEST_ROUTE } from '../../modules/tesoreria/
 import {
   CREATE_DOCUMENT_OPTIONS as CREATE_DOCUMENT_OPTIONS_APM,
   PROCESS_CODIGO as PROCESS_CODIGO_APM,
+  PROCESS_ID as PROCESS_ID_APM,
   REQUEST_ROUTE as REQUEST_ROUTE_APM,
 } from '../../modules/presupuesto/modificacion-apm/config/modificacion-apm.rutas';
 import { CreateDocumentAccepted, CreateDocumentComponent, CreateDocumentProcessOption } from '../../shared/components/create-document/create-document.component';
@@ -345,6 +346,14 @@ export class AppShellComponent implements OnInit {
   }
 
   onProcessNodeSelected(node: ProcessMenuNode): void {
+    // El evaluador no gestiona documentos: su «Documentos y registros de la modificación de la APM»
+    // abre la Bandeja (Recibidos), donde valida u observa lo verificado (como en el diseño).
+    if (node.id === PROCESS_ID_APM && this.permissionService.currentRole() === 'evaluador') {
+      this.closeFloatingPanels();
+      this.onTrayItemSelected('Recibidos');
+      return;
+    }
+
     // moduleRoute → página principal del módulo (documentos y registros)
     // createRoute → fallback si no hay moduleRoute
     const targetRoute = node.moduleRoute ?? node.createRoute;

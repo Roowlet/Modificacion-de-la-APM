@@ -68,13 +68,24 @@ export class SolicitudesStateService {
   // Bandeja del CREADOR — todas sus solicitudes
   readonly bandejaCreador = computed(() => this._solicitudes());
 
-  // Bandeja del APROBADOR — excluye ELABORADO y ELIMINADO (internos del creador)
+  // Bandeja del APROBADOR — excluye ELABORADO y ELIMINADO (internos del creador).
+  // Incluye VALIDADO: lo que el evaluador validó también llega al aprobador.
   readonly bandejaAprobador = computed(() =>
     this._solicitudes().filter(s =>
       s.estado === ESTADO.VERIFICADO ||
+      s.estado === ESTADO.VALIDADO ||
       s.estado === ESTADO.OBSERVADO ||
       s.estado === ESTADO.APROBADO ||
       s.estado === ESTADO.RECHAZADO
+    )
+  );
+
+  // Bandeja del EVALUADOR — lo verificado que debe validar u observar, y sus respuestas.
+  readonly bandejaEvaluador = computed(() =>
+    this._solicitudes().filter(s =>
+      s.estado === ESTADO.VERIFICADO ||
+      s.estado === ESTADO.VALIDADO ||
+      s.estado === ESTADO.OBSERVADO
     )
   );
 
@@ -94,12 +105,20 @@ export class SolicitudesStateService {
     this._solicitudes().filter(s => s.estado === ESTADO.ELIMINADO).length
   );
 
-  // Aprobador
+  // Aprobador — recibe lo verificado y lo validado por el evaluador
   readonly aprobadorRecibidosCount = computed(() =>
-    this._solicitudes().filter(s => s.estado === ESTADO.VERIFICADO).length
+    this._solicitudes().filter(s => s.estado === ESTADO.VERIFICADO || s.estado === ESTADO.VALIDADO).length
   );
   readonly aprobadorEnviadosCount = computed(() =>
     this._solicitudes().filter(s => ESTADOS_RESPUESTA_APROBADOR.includes(s.estado)).length
+  );
+
+  // Evaluador — recibe lo verificado; envía lo validado u observado
+  readonly evaluadorRecibidosCount = computed(() =>
+    this._solicitudes().filter(s => s.estado === ESTADO.VERIFICADO).length
+  );
+  readonly evaluadorEnviadosCount = computed(() =>
+    this._solicitudes().filter(s => s.estado === ESTADO.VALIDADO || s.estado === ESTADO.OBSERVADO).length
   );
 
   /**

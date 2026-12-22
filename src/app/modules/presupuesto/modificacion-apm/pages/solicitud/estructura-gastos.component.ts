@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, Input, computed, effect, output, signal } from '@angular/core';
 
 import { ButtonComponent } from '../../../../../shared/ui/button/button.component';
+import { MenuComponent, MenuItem } from '../../../../../shared/ui/menu/menu.component';
 import { ListComponent, ListItem } from '../../../../../shared/ui/list/list.component';
 import { TextFieldComponent, TextFieldOption } from '../../../../../shared/ui/text-field/text-field.component';
 import { FormTableSearchComponent } from '../../../../../shared/components/form-table-search/form-table-search.component';
@@ -49,6 +50,10 @@ export interface FilaGrilla {
   ajuste: string[];
   /** `true` tras pulsar el check: recién entonces se muestra el «Monto ajustado» y entra a su TOTAL. */
   confirmado: boolean;
+  /** Ajuste de la evaluación por año (lo registra el evaluador sobre lo que grabó el creador). */
+  ajusteEval: string[];
+  /** `true` tras confirmar la fila de evaluación: recién ahí se muestra su «Monto ajustado». */
+  confirmadoEval: boolean;
 }
 
 /** Instantánea serializable de la grilla (ambos datasets) para persistir y restaurar la estructura grabada. */
@@ -59,7 +64,10 @@ export interface EstructuraGastosSnapshot {
 
 /** Clona una fila (con sus arreglos) para no compartir referencias al restaurar desde lo guardado. */
 function clonarFila(f: FilaGrilla): FilaGrilla {
-  return { ...f, asignacion: [...f.asignacion], ajuste: [...f.ajuste] };
+  const anios = f.asignacion.length;
+  // Datos grabados antes de la evaluación no traen `ajusteEval`/`confirmadoEval`: se normalizan a vacío.
+  const ajusteEval = Array.from({ length: anios }, (_, i) => f.ajusteEval?.[i] ?? '');
+  return { ...f, asignacion: [...f.asignacion], ajuste: [...f.ajuste], ajusteEval, confirmadoEval: f.confirmadoEval ?? false };
 }
 
 /**
@@ -87,7 +95,7 @@ function clonarFila(f: FilaGrilla): FilaGrilla {
 @Component({
   selector: 'siaf-estructura-gastos',
   standalone: true,
-  imports: [ButtonComponent, FormTableSearchComponent, ListComponent, PaginationComponent, TextFieldComponent],
+  imports: [ButtonComponent, FormTableSearchComponent, ListComponent, MenuComponent, PaginationComponent, TextFieldComponent],
   templateUrl: './estructura-gastos.component.html',
   styles: `
     /* Marco rectangular (sin redondeo) que recorta la tabla. */
@@ -243,9 +251,30 @@ export class EstructuraGastosComponent {
   /** Avisa a la pantalla cuándo hay (o deja de haber) una fila calculada. */
   readonly calculado = output<boolean>();
 
+  /**
+   * `true` cuando la evaluación está completa: hay filas evaluables (las que el creador confirmó) y todas tienen su
+   * ajuste de la evaluación confirmado. Habilita «Validar» en la pantalla del evaluador.
+   */
+  readonly evaluacionCompleta = computed(() => {
+    const todas = [...this.filasGastos(), ...this.filasAnexo()];
+    const evaluables = todas.filter((f) => f.confirmado);
+    return evaluables.length > 0 && evaluables.every((f) => f.confirmadoEval);
+  });
+  /** Avisa a la pantalla cuándo la evaluación está completa (para habilitar «Validar»). */
+  readonly evaluado = output<boolean>();
+
+  /** Modo evaluador: agrega los grupos «Ajuste de la evaluación» y «Monto ajustado de la evaluación». */
+  @Input() mostrarEvaluacion = false;
+  /** Los campos de evaluación se pueden editar y confirmar (solo el evaluador, con el documento verificado). */
+  @Input() evaluacionEditable = false;
+  /** Las columnas del creador (clasificación, tipo y ajuste de la entidad) se pueden editar. */
+  @Input() creadorEditable = true;
+
   constructor() {
     // Mantiene a la pantalla al tanto del estado de cálculo de la grilla (para habilitar «Grabar»).
     effect(() => this.calculado.emit(this.hayFilaCalculada()));
+    // Y del estado de la evaluación (para habilitar «Validar» del evaluador).
+    effect(() => this.evaluado.emit(this.evaluacionCompleta()));
   }
 
   /** Filas de Gastos: las del diseño más las que agregue el usuario. Cada una lleva su clasificación y su estado. */
@@ -259,6 +288,8 @@ export class EstructuraGastosComponent {
       tipo: '',
       ajuste: this.anios.map(() => ''),
       confirmado: false,
+      ajusteEval: this.anios.map(() => ''),
+      confirmadoEval: false,
     })),
   );
 
@@ -278,6 +309,8 @@ export class EstructuraGastosComponent {
       tipo: '',
       ajuste: this.anios.map(() => ''),
       confirmado: false,
+      ajusteEval: this.anios.map(() => ''),
+      confirmadoEval: false,
     })),
   );
 
@@ -435,6 +468,8 @@ export class EstructuraGastosComponent {
       tipo: '',
       ajuste: this.anios.map(() => ''),
       confirmado: false,
+      ajusteEval: this.anios.map(() => ''),
+      confirmadoEval: false,
     };
     // En Anexo 1 la fila nueva también estrena los campos del clasificador institucional y los códigos.
     const fila: FilaGrilla = this.esAnexo()
@@ -532,6 +567,141 @@ export class EstructuraGastosComponent {
         totalColumna(
           estados.map((e) =>
             e.confirmado ? montoAjustadoAnio(e.asignacion[i], this.parseAjuste(e.ajuste[i])) : null,
+          ),
+        ),
+      ),
+    );
+  });
+
+  // ── Evaluación (columnas del evaluador: ajuste y monto ajustado de la evaluación) ───────────
+  /** Clasificación editable (selects) solo si la fila la agregó el usuario y el creador puede editar. */
+  clasifEditable(fila: FilaGrilla): boolean {
+    return this.creadorEditable && fila.esNueva;
+  }
+
+  /** La fila admite evaluación cuando el creador la confirmó (tiene monto ajustado): ahí se muestra su ajuste guardado. */
+  filaEvaluable(indice: number): boolean {
+    return this.filas()[indice].confirmado;
+  }
+
+  /** El ajuste de la evaluación se puede EDITAR solo si el evaluador está activo y la fila es evaluable. */
+  ajusteEvalHabilitado(indice: number): boolean {
+    return this.evaluacionEditable && this.filaEvaluable(indice);
+  }
+
+  /** Texto del ajuste de la evaluación de un año: el valor guardado si la fila es evaluable; si no, «S/ 0.00». */
+  ajusteEvalTexto(indiceFila: number, indiceAnio: number): string {
+    return this.filaEvaluable(indiceFila) ? this.filas()[indiceFila].ajusteEval[indiceAnio] : 'S/ 0.00';
+  }
+
+  filaConfirmadaEval(indice: number): boolean {
+    return this.filas()[indice].confirmadoEval;
+  }
+
+  /** Se puede confirmar/limpiar la evaluación cuando su ajuste está habilitado. */
+  puedeConfirmarEval(indice: number): boolean {
+    return this.ajusteEvalHabilitado(indice);
+  }
+
+  onAjusteEvalChange(indiceFila: number, indiceAnio: number, valor: string | number | string[]): void {
+    const texto = this.formatearAjusteEnVivo(String(valor ?? ''));
+    this.actualizarFilas((lista) =>
+      lista.map((e, i) => {
+        if (i !== indiceFila) return e;
+        const ajusteEval = e.ajusteEval.map((v, k) => (k === indiceAnio ? texto : v));
+        return { ...e, ajusteEval, confirmadoEval: false };
+      }),
+    );
+  }
+
+  onAjusteEvalBlur(indiceFila: number, indiceAnio: number): void {
+    if (!this.ajusteEvalHabilitado(indiceFila)) return;
+    const n = this.parseAjuste(this.filas()[indiceFila].ajusteEval[indiceAnio]);
+    const texto = n === null ? '' : this.formatoNumero(n);
+    this.actualizarFilas((lista) =>
+      lista.map((e, i) => (i === indiceFila ? { ...e, ajusteEval: e.ajusteEval.map((v, k) => (k === indiceAnio ? texto : v)) } : e)),
+    );
+  }
+
+  signoAjusteEval(indiceFila: number, indiceAnio: number): 'eg-ajuste--pos' | 'eg-ajuste--neg' | '' {
+    if (!this.filaEvaluable(indiceFila)) return '';
+    const n = this.parseAjuste(this.filas()[indiceFila].ajusteEval[indiceAnio]);
+    if (n === null || n === 0) return '';
+    return n > 0 ? 'eg-ajuste--pos' : 'eg-ajuste--neg';
+  }
+
+  onConfirmarEval(indice: number): void {
+    if (!this.puedeConfirmarEval(indice)) return;
+    this.actualizarFilas((lista) => lista.map((e, i) => (i === indice ? { ...e, confirmadoEval: true } : e)));
+  }
+
+  onQuitarEval(indice: number): void {
+    this.actualizarFilas((lista) =>
+      lista.map((e, i) => (i === indice ? { ...e, ajusteEval: this.anios.map(() => ''), confirmadoEval: false } : e)),
+    );
+  }
+
+  // ── Menú ⋮ del grupo «Ajuste de la evaluación» (solo el evaluador) ───────────
+  /** Opciones del menú ⋮ del grupo: copiar el ajuste del creador (los tres años) o limpiar todos los años. */
+  readonly opcionesEval: MenuItem[] = [
+    { label: 'Copiar monto ajustado de la entidad/pliego', value: 'copiar', icon: 'content_copy' },
+    { label: 'Limpiar año', value: 'limpiar', icon: 'clear' },
+  ];
+  /** Menú ⋮ abierto: su posición en pantalla (overlay fijo para que el scroll no lo recorte). */
+  readonly menuEval = signal<{ left: number; top: number } | null>(null);
+
+  abrirMenuEval(event: MouseEvent): void {
+    const boton = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const ancho = 280;
+    const left = Math.max(8, Math.min(boton.left, (document.documentElement.clientWidth || window.innerWidth) - ancho - 8));
+    this.menuEval.set({ left, top: boton.bottom + 4 });
+  }
+
+  onOpcionEval(valor: string): void {
+    if (valor === 'copiar') this.copiarAjusteEntidad();
+    else if (valor === 'limpiar') this.limpiarEvaluacion();
+    this.menuEval.set(null);
+  }
+
+  /** Copia a «Ajuste de la evaluación» el ajuste que puso el creador en los tres años, en las filas evaluables. */
+  private copiarAjusteEntidad(): void {
+    this.actualizarFilas((lista) =>
+      lista.map((e) => (e.confirmado ? { ...e, ajusteEval: [...e.ajuste], confirmadoEval: false } : e)),
+    );
+  }
+
+  /** Limpia el «Ajuste de la evaluación» de los tres años en las filas evaluables. */
+  private limpiarEvaluacion(): void {
+    this.actualizarFilas((lista) =>
+      lista.map((e) => (e.confirmado ? { ...e, ajusteEval: this.anios.map(() => ''), confirmadoEval: false } : e)),
+    );
+  }
+
+  /**
+   * Monto ajustado de la evaluación de una celda: vacío salvo que la evaluación esté confirmada; entonces parte de la
+   * asignación presupuestaria (la misma columna que usa el creador) y le suma el ajuste de la evaluación.
+   */
+  montoAjustadoEvalTexto(indiceFila: number, indiceAnio: number): string {
+    const fila = this.filas()[indiceFila];
+    if (!fila.confirmadoEval) return '';
+    const evalAjuste = this.parseAjuste(fila.ajusteEval[indiceAnio]);
+    return formatoMonto(montoAjustadoAnio(fila.asignacion[indiceAnio], evalAjuste));
+  }
+
+  /** Totales del ajuste de la evaluación por año. */
+  readonly totalesAjusteEval = computed(() => {
+    const estados = this.filas();
+    return this.anios.map((_, i) => formatoMonto(totalColumna(estados.map((e) => this.parseAjuste(e.ajusteEval[i])))));
+  });
+
+  /** Totales del monto ajustado de la evaluación por año: solo las filas con evaluación confirmada. */
+  readonly totalesMontoAjustadoEval = computed(() => {
+    const estados = this.filas();
+    return this.anios.map((_, i) =>
+      formatoMonto(
+        totalColumna(
+          estados.map((e) =>
+            e.confirmadoEval ? montoAjustadoAnio(e.asignacion[i], this.parseAjuste(e.ajusteEval[i])) : null,
           ),
         ),
       ),

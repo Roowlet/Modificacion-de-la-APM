@@ -7693,7 +7693,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       }
     ],
-    "usar": "- Para confirmar una acción sobre una solicitud con su preset (`save`, `verify`, `approve`, `delete-request`,\n  `observe`, `reject`…); en las request-pages llegan ya armados por `siaf-request-approval-modals`.\n- En las acciones masivas de la bandeja: «¿Deseas verificar / aprobar múltiples solicitudes?» de\n  `siaf-documents-records-page` (`custom` con ilustración).\n- Con `custom` y contenido proyectado para diálogos cortos con campos, como «Cambiar contraseña» del escritorio\n  virtual.\n- `observe` y `reject` para pedir el motivo (`reason` / `reasonChange`): Aceptar se habilita al escribirlo.",
+    "usar": "- Para confirmar una acción sobre una solicitud con su preset (`save`, `verify`, `approve`, `delete-request`,\n  `observe`, `reject`…); en las request-pages llegan ya armados por `siaf-request-approval-modals`.\n- En las acciones masivas de la bandeja: «¿Deseas verificar / aprobar múltiples solicitudes?» de\n  `siaf-documents-records-page` (`custom` con ilustración).\n- Con `custom` y contenido proyectado para diálogos cortos con campos, como «Cambiar contraseña» del escritorio\n  virtual.\n- `observe`, `reject` y `validate` para pedir un comentario (`reason` / `reasonChange`): Aceptar se habilita al\n  escribirlo (en `validate`, los «Comentarios de evaluación» del evaluador).",
     "evitar": "- Repetir a mano en una request-page los seis modales del flujo: usar `siaf-request-approval-modals`.\n- Para avisar el resultado después de confirmar: usar `siaf-snackbar`; para bloquear mientras se procesa,\n  `siaf-loader-overlay`.\n- Para buscar y elegir registros o adjuntar archivos: usar `siaf-selection-side-nav` o `siaf-upload-side-nav`.\n- Dentro de un bloque if sin enlazar `open`: sin ese input no se pinta; y si el bloque lo destruye al cerrar, no anima\n  la salida (el foco sí vuelve al control que lo abrió).",
     "teclado": "- **Tab / Shift + Tab**: al abrir, el foco ya está en el primer control (la X si `showClose`, o el diálogo si no hay\n  controles); recorren los controles y dan la vuelta del último al primero sin salir del diálogo.\n- **Escape**: cierra como Cancelar (emite `canceled` y `closed`) y devuelve el foco al elemento que lo tenía antes\n  de abrir.\n- **Enter / Espacio**: activan la X, Cancelar y Aceptar (emite `confirmed`); el campo de motivo sigue\n  `text-area-control`.",
     "accesibilidad": "- **4.1.2 Nombre, función y valor (A)**: `role=\"dialog\"` con `aria-modal=\"true\"`, `aria-labelledby` al título y\n  `aria-describedby` a la descripción; la X se llama «Cerrar» (ícono con `label`).\n- **2.4.3 Orden del foco (A)**: con `siafFoco`, al abrir mueve el foco al primer control y al cerrar (con `open` en\n  false o al destruirse) lo devuelve a donde estaba.\n- **2.1.2 Sin trampas de teclado (A)**: Tab queda dentro del diálogo mientras está abierto, pero Escape siempre lo\n  cierra.\n- **Pendiente · 3.3.2 Etiquetas o instrucciones (A)**: en `observe` y `reject` el motivo es obligatorio (Aceptar\n  sigue deshabilitado sin texto) pero no se marca: no pasa `required` a `text-area-control`, que pondría el\n  asterisco y `aria-required`.\n- **2.4.7 Foco visible (AA)**: la X muestra un anillo `border-states-focus` de 2 px con `focus-visible`; los\n  botones del pie siguen `siaf-button`.\n- **1.4.11 Contraste no textual (AA)**: ese anillo es el azul del kit (`border-states-focus`, 5.35:1 claro / 10.15:1\n  oscuro sobre la superficie).\n- **1.1.1 Contenido no textual (A)**: la ilustración va con `alt=\"\"` y el ícono de respaldo es decorativo.\n- **1.4.3 Contraste mínimo (AA)**: título `text-neutral-high` y descripción `text-neutral-medium` sobre\n  `surface-highest`, que en claro es el blanco de la superficie (16.29:1 y 14.53:1).",
@@ -10191,6 +10191,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       },
       {
+        "nombre": "validateOpen",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": null
+      },
+      {
         "nombre": "verifyOpen",
         "tipo": "boolean",
         "porDefecto": "false",
@@ -10251,6 +10258,11 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       },
       {
         "nombre": "snackbarClosed",
+        "tipo": "void",
+        "descripcion": null
+      },
+      {
+        "nombre": "validateConfirmed",
         "tipo": "void",
         "descripcion": null
       },
@@ -11962,6 +11974,20 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       },
       {
+        "nombre": "validateDisabled",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": "Deshabilita «Validar» (evaluador) hasta completar la evaluación de la grilla y el detalle/sustento."
+      },
+      {
+        "nombre": "validateLabel",
+        "tipo": "string",
+        "porDefecto": "'Validar'",
+        "requerida": false,
+        "descripcion": null
+      },
+      {
         "nombre": "verifyDisabled",
         "tipo": "boolean",
         "porDefecto": "false",
@@ -12014,6 +12040,11 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       },
       {
         "nombre": "saved",
+        "tipo": "void",
+        "descripcion": null
+      },
+      {
+        "nombre": "validated",
         "tipo": "void",
         "descripcion": null
       },
@@ -12275,7 +12306,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       },
       {
         "nombre": "role",
-        "tipo": "'creator' | 'reviewer' | 'approver'",
+        "tipo": "'creator' | 'reviewer' | 'evaluador' | 'approver'",
         "porDefecto": "'creator'",
         "requerida": false,
         "descripcion": null
@@ -12330,6 +12361,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "descripcion": null
       },
       {
+        "nombre": "validateDisabled",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": null
+      },
+      {
         "nombre": "verifyDisabled",
         "tipo": "boolean",
         "porDefecto": "false",
@@ -12375,6 +12413,11 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       },
       {
         "nombre": "saved",
+        "tipo": "void",
+        "descripcion": null
+      },
+      {
+        "nombre": "validated",
         "tipo": "void",
         "descripcion": null
       },
@@ -15213,10 +15256,17 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     "capa": "ui",
     "importacion": "@siaf/ui/uploaded-file-card/uploaded-file-card.component",
     "archivo": "src/app/shared/ui/uploaded-file-card/uploaded-file-card.component.ts",
-    "descripcion": "Tarjeta de un archivo ya adjunto: ícono por formato, nombre truncado con tooltip, peso y\nacciones de reemplazar/quitar.\n\nUsarlo para mostrar el sustento PDF ya cargado de una solicitud; con `[readonly]` en modo consulta,\ndonde el adjunto se ve pero no se toca. Para elegir el archivo va `siaf-upload-side-nav`.\n\nCon `[error]` pasa al estado fallido del Figma (UI KIT, nodo 2612:9065): borde, ícono, nombre y\nacciones en el tono de error, y el mensaje en lugar del peso. Mismos tokens que la tarjeta fallida\nde `siaf-uploader`, para que la carga y el archivo adjunto se vean iguales cuando algo sale mal.",
+    "descripcion": "Tarjeta de un archivo ya adjunto: ícono por formato, nombre truncado con tooltip, peso y\nacciones de reemplazar/quitar.\n\nUsarlo para mostrar el sustento PDF ya cargado de una solicitud; con `[readonly]` en modo consulta,\ndonde el adjunto se ve pero no se toca, o con `[readonly]` + `[downloadable]` para dejar solo el botón de\ndescargar (emite `downloaded`). Para elegir el archivo va `siaf-upload-side-nav`.\n\nCon `[error]` pasa al estado fallido del Figma (UI KIT, nodo 2612:9065): borde, ícono, nombre y\nacciones en el tono de error, y el mensaje en lugar del peso. Mismos tokens que la tarjeta fallida\nde `siaf-uploader`, para que la carga y el archivo adjunto se vean iguales cuando algo sale mal.",
     "usaSesion": false,
     "proyectaContenido": false,
     "entradas": [
+      {
+        "nombre": "downloadable",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": "En modo lectura, muestra el botón de descargar el archivo (emite `downloaded`)."
+      },
       {
         "nombre": "error",
         "tipo": "string",
@@ -15241,6 +15291,11 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     ],
     "eventos": [
       {
+        "nombre": "downloaded",
+        "tipo": "void",
+        "descripcion": null
+      },
+      {
         "nombre": "removed",
         "tipo": "void",
         "descripcion": null
@@ -15253,7 +15308,7 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     ],
     "usar": "- Para el documento de sustento ya adjunto en las solicitudes: cuenta contable, carga masiva, clase de ajuste, tipo\n  de asiento, asiento de ajuste, evento, evento contable y apertura contable.\n- Con `[readonly]` en modo consulta o en un detalle, donde el adjunto se ve pero no se reemplaza ni se quita.\n- Para el Excel ya cargado de la carga masiva de eventos, con `(replace)` que vuelve a abrir el panel de carga.\n- Con `[error]` cuando el archivo adjunto no se pudo cargar.",
     "evitar": "- Para elegir o arrastrar el archivo: usar `siaf-upload-side-nav` (o `siaf-uploader` embebido); esta tarjeta solo\n  muestra el que ya está adjunto.\n- Para el aviso «No se han adjuntado archivos»: usar `message-box` en vez del bloque gris que hoy repiten a mano las\n  solicitudes.\n- Para el avance de una subida en curso: usar las tarjetas de progreso de `siaf-uploader`.",
-    "teclado": "- **Tab**: recorre «Reemplazar archivo» y «Quitar archivo»; con `readonly` la tarjeta no recibe foco.\n- **Enter / Espacio**: ejecutan la acción del botón enfocado.",
+    "teclado": "- **Tab**: recorre «Reemplazar archivo» y «Quitar archivo» (o «Descargar archivo» con `[downloadable]`); con\n  `readonly` sin descarga la tarjeta no recibe foco.\n- **Enter / Espacio**: ejecutan la acción del botón enfocado.",
     "accesibilidad": "- **4.1.2 Nombre, función y valor (A)**: las acciones son `<button>` nativos con `aria-label` («Reemplazar archivo»,\n  «Quitar archivo»); los íconos son decorativos.\n- **4.1.3 Mensajes de estado (AA)**: el mensaje de error va con `role=\"alert\"` y se anuncia al aparecer.\n- **1.4.1 Uso del color (A)**: el estado fallido, además del rojo, muestra el mensaje en lugar del peso.\n- **Pendiente · 2.1.1 Teclado (A)**: un nombre largo se corta y el completo solo aparece con el mouse o una pulsación\n  larga: el `siafTooltip` está en un texto que no recibe foco.\n- **2.4.7 Foco visible (AA)**: los botones no definen estilo de foco; queda el anillo nativo del navegador.\n- **1.4.11 Contraste no textual (AA)**: los íconos de acción van en `text-neutral-low` 5.01:1 y, si falló, en\n  `text-feedback-danger` 9.84:1.\n- **1.4.3 Contraste mínimo (AA)**: nombre `text-neutral-high` 16.29:1, peso `text-neutral-low` 5.01:1 y error\n  `text-feedback-danger` 9.84:1.\n- **2.5.8 Tamaño del objetivo (AA)**: cada botón mide 24 × 24 px (`size-6`), justo el mínimo.",
     "figma": [
       {

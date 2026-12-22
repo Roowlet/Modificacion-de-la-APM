@@ -566,6 +566,12 @@ export class SolicitudesApiService {
     );
   }
 
+  bandejaEvaluador(tipos?: string[], query?: BandejaQuery): Observable<SolicitudResponse[] | BandejaPaginada> {
+    return this.http.get<SolicitudResponse[] | BandejaPaginada>(
+      `${this.base}/solicitudes/bandeja-evaluador${armarQueryBandeja(tipos, query)}`,
+    );
+  }
+
   obtenerDetalle(id: string): Observable<SolicitudResponse> {
     return this.http.get<SolicitudResponse>(`${this.base}/solicitudes/${id}`);
   }
@@ -696,6 +702,11 @@ export class SolicitudesApiService {
     dto: { justificacion?: string; organoLinea?: string; estructura?: EstructuraModificacion | null },
   ): Observable<SolicitudResponse> {
     return this.http.patch<SolicitudResponse>(`${this.base}/solicitudes/${id}`, dto);
+  }
+
+  /** PATCH /solicitudes/:id/evaluacion — el evaluador graba su estructura de evaluación (documento VERIFICADO). */
+  guardarEvaluacion(id: string, estructura: EstructuraModificacion | null): Observable<SolicitudResponse> {
+    return this.http.patch<SolicitudResponse>(`${this.base}/solicitudes/${id}/evaluacion`, { estructura });
   }
 }
 

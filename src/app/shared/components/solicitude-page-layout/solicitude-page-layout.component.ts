@@ -66,6 +66,7 @@ import { SolicitudeHeaderComponent, SolicitudeHeaderRole, SolicitudeHeaderState 
           [showButtonGroup]="showButtonGroup"
           [saveDisabled]="saveDisabled"
           [verifyDisabled]="verifyDisabled"
+          [validateDisabled]="validateDisabled"
           [loading]="loading"
           (returned)="returned.emit()"
           (canceled)="canceled.emit()"
@@ -76,6 +77,7 @@ import { SolicitudeHeaderComponent, SolicitudeHeaderRole, SolicitudeHeaderState 
           (approved)="approved.emit()"
           (observed)="observed.emit()"
           (rejected)="rejected.emit()"
+          (validated)="validated.emit()"
         >
           <ng-content select="[actions]" ngProjectAs="[actions]" />
         </siaf-solicitude-header>
@@ -102,6 +104,7 @@ export class SolicitudePageLayoutComponent {
   @Input() showButtonGroup = true;
   @Input() saveDisabled = false;
   @Input() verifyDisabled = false;
+  @Input() validateDisabled = false;
   @Input() trayMenuOpen = false;
   @Input() floatingPanelOpen = false;
   @Input() loading = false;
@@ -115,4 +118,5 @@ export class SolicitudePageLayoutComponent {
   @Output() approved = new EventEmitter<void>();
   @Output() observed = new EventEmitter<void>();
   @Output() rejected = new EventEmitter<void>();
+  @Output() validated = new EventEmitter<void>();
 }

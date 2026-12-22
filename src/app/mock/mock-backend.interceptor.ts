@@ -96,8 +96,9 @@ function rolDe(perfil: PerfilItem): { codigo: string; nombre: string } {
  * Rol operativo del perfil para las reglas del flujo: el configurador del proceso (CONFIGURADOR)
  * actúa como creador. Devuelve `null` para perfiles sin permiso de operación (p. ej. visualizadores).
  */
-function rolOperativo(perfil: PerfilItem): 'CREADOR' | 'APROBADOR' | null {
+function rolOperativo(perfil: PerfilItem): 'CREADOR' | 'EVALUADOR' | 'APROBADOR' | null {
   if (perfil.rolCodigo === 'APROBADOR') return 'APROBADOR';
+  if (perfil.rolCodigo === 'EVALUADOR') return 'EVALUADOR';
   if (perfil.rolCodigo === 'CREADOR' || perfil.rolCodigo === 'CONFIGURADOR') return 'CREADOR';
   return null;
 }
@@ -203,13 +204,17 @@ const marcarLeidaDocumento: Manejador = ({ datos, sesion, params }) => {
 function notificar(datos: DatosTaller, s: SolicitudResponse, estado: EstadoDocumento, comentario: string | null): void {
   const textos: Partial<Record<EstadoDocumento, { titulo: string; mensaje: string }>> = {
     VERIFICADO: { titulo: 'Solicitud por aprobar', mensaje: `La solicitud ${s.numero} fue verificada y espera su aprobación.` },
+    VALIDADO: { titulo: 'Solicitud por aprobar', mensaje: `La solicitud ${s.numero} fue validada y espera su aprobación.` },
     APROBADO: { titulo: 'Solicitud aprobada', mensaje: `La solicitud ${s.numero} fue aprobada.` },
     OBSERVADO: { titulo: 'Solicitud observada', mensaje: `La solicitud ${s.numero} fue observada: ${comentario ?? 'revise el comentario'}.` },
     RECHAZADO: { titulo: 'Solicitud rechazada', mensaje: `La solicitud ${s.numero} fue rechazada.` },
   };
   const texto = textos[estado];
   if (!texto) return;
-  const destino = estado === 'VERIFICADO' ? { paraRolCodigo: 'APROBADOR' as const } : { paraUsuarioId: s.creador?.id };
+  // Lo verificado y lo validado van al aprobador; el resto, al creador del documento.
+  const destino = estado === 'VERIFICADO' || estado === 'VALIDADO'
+    ? { paraRolCodigo: 'APROBADOR' as const }
+    : { paraUsuarioId: s.creador?.id };
   datos.notificaciones.push({
     id: nuevoId(datos, 'not'),
     tipo: `DOCUMENTO_${estado}`,
@@ -254,7 +259,8 @@ function bandeja(ctx: Contexto, estados?: EstadoDocumento[]): Respuesta {
 }
 
 const bandejaCreador: Manejador = (ctx) => bandeja(ctx);
-const bandejaAprobador: Manejador = (ctx) => bandeja(ctx, ['VERIFICADO', 'OBSERVADO', 'APROBADO', 'RECHAZADO']);
+const bandejaAprobador: Manejador = (ctx) => bandeja(ctx, ['VERIFICADO', 'VALIDADO', 'OBSERVADO', 'APROBADO', 'RECHAZADO']);
+const bandejaEvaluador: Manejador = (ctx) => bandeja(ctx, ['VERIFICADO', 'VALIDADO', 'OBSERVADO']);
 
 const detalleSolicitud: Manejador = ({ datos, params }) => {
   const s = buscarSolicitud(datos, params[0]);
@@ -299,6 +305,18 @@ const actualizarSolicitud: Manejador = ({ req, datos, params, sesion }) => {
   if (!['ELABORADO', 'OBSERVADO'].includes(s.estado)) return error(409, 'Solo se edita una solicitud elaborada u observada.');
   const dto = (req.body ?? {}) as { justificacion?: string; organoLinea?: string; estructura?: EstructuraModificacion | null };
   s.asuntoMotivo = `[${dto.organoLinea ?? ''}] ${dto.justificacion ?? ''}`;
+  if (dto.estructura !== undefined) s.detalleModificacion = dto.estructura;
+  s.updatedAt = new Date().toISOString();
+  guardarDatos(datos);
+  return ok(s);
+};
+
+const guardarEvaluacion: Manejador = ({ req, datos, params, sesion }) => {
+  const s = buscarSolicitud(datos, params[0]);
+  if (!s) return error(404, 'La solicitud no existe.');
+  if (!sesion || rolOperativo(sesion.perfil) !== 'EVALUADOR') return error(403, 'Solo el evaluador puede registrar la evaluación.');
+  if (s.estado !== 'VERIFICADO') return error(409, 'Solo se evalúa una solicitud verificada.');
+  const dto = (req.body ?? {}) as { estructura?: EstructuraModificacion | null };
   if (dto.estructura !== undefined) s.detalleModificacion = dto.estructura;
   s.updatedAt = new Date().toISOString();
   guardarDatos(datos);
@@ -353,14 +371,20 @@ const eliminarSustento: Manejador = ({ datos, params }) => {
   return ok(null, 204);
 };
 
-const TRANSICIONES: Record<'CREADOR' | 'APROBADOR', Partial<Record<EstadoDocumento, EstadoDocumento[]>>> = {
+const TRANSICIONES: Record<'CREADOR' | 'EVALUADOR' | 'APROBADOR', Partial<Record<EstadoDocumento, EstadoDocumento[]>>> = {
   CREADOR: {
     NUEVO: ['ELABORADO'],
     ELABORADO: ['ELABORADO', 'VERIFICADO', 'ELIMINADO'],
     OBSERVADO: ['ELABORADO', 'VERIFICADO'],
   },
+  // El evaluador valida u observa un documento verificado.
+  EVALUADOR: {
+    VERIFICADO: ['VALIDADO', 'OBSERVADO'],
+  },
+  // El aprobador acepta, observa o rechaza lo verificado o lo validado por el evaluador.
   APROBADOR: {
     VERIFICADO: ['APROBADO', 'OBSERVADO', 'RECHAZADO'],
+    VALIDADO: ['APROBADO', 'OBSERVADO', 'RECHAZADO'],
   },
 };
 
@@ -451,6 +475,7 @@ const RUTAS: [string, RegExp, Manejador][] = [
   ['PATCH', /^\/notificaciones\/marcar-leida-documento\/([^/]+)$/, marcarLeidaDocumento],
   ['GET', /^\/solicitudes\/bandeja-creador$/, bandejaCreador],
   ['GET', /^\/solicitudes\/bandeja-aprobador$/, bandejaAprobador],
+  ['GET', /^\/solicitudes\/bandeja-evaluador$/, bandejaEvaluador],
   ['POST', /^\/solicitudes$/, crearSolicitud],
   ['PATCH', /^\/solicitudes\/([^/]+)\/estado$/, cambiarEstado],
   ['POST', /^\/solicitudes\/([^/]+)\/cuenta-bancaria$/, guardarCuentaBancaria],
@@ -458,6 +483,7 @@ const RUTAS: [string, RegExp, Manejador][] = [
   ['GET', /^\/solicitudes\/([^/]+)\/sustentos$/, listarSustentos],
   ['DELETE', /^\/solicitudes\/([^/]+)\/sustentos\/([^/]+)$/, eliminarSustento],
   ['GET', /^\/solicitudes\/([^/]+)$/, detalleSolicitud],
+  ['PATCH', /^\/solicitudes\/([^/]+)\/evaluacion$/, guardarEvaluacion],
   ['PATCH', /^\/solicitudes\/([^/]+)$/, actualizarSolicitud],
   ['GET', /^\/cuentas-bancarias$/, registrosCuentas],
 ];

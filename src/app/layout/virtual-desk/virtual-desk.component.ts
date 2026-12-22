@@ -159,6 +159,10 @@ export class VirtualDeskComponent implements OnInit {
       // Aprobador: los que ya procesó
       return solicitudes.filter(s => ESTADOS_RESPUESTA_APROBADOR.includes(s.estado)).length;
     }
+    if (role === 'evaluador') {
+      // Evaluador: los que ya validó u observó
+      return solicitudes.filter(s => s.estado === ESTADO.VALIDADO || s.estado === ESTADO.OBSERVADO).length;
+    }
     // Creador: los que ya envió (verificados o procesados)
     return solicitudes.filter(s => [ESTADO.VERIFICADO, ...ESTADOS_RESPUESTA_APROBADOR].includes(s.estado)).length;
   });
@@ -167,7 +171,11 @@ export class VirtualDeskComponent implements OnInit {
     const role = this.permissionService.currentRole();
     const solicitudes = this.solicitudesState.solicitudes();
     if (role === 'approver') {
-      // Aprobador: lo que llega para su acción
+      // Aprobador: lo que llega para su acción (verificado o validado)
+      return solicitudes.filter(s => s.estado === ESTADO.VERIFICADO || s.estado === ESTADO.VALIDADO).length;
+    }
+    if (role === 'evaluador') {
+      // Evaluador: lo verificado que debe validar
       return solicitudes.filter(s => s.estado === ESTADO.VERIFICADO).length;
     }
     // Creador: respuestas del aprobador (observadas, aprobadas, rechazadas)
@@ -190,6 +198,8 @@ export class VirtualDeskComponent implements OnInit {
     const role = this.permissionService.currentRole();
     if (role === 'approver') {
       this.solicitudesFacade.cargarBandejaAprobador();
+    } else if (role === 'evaluador') {
+      this.solicitudesFacade.cargarBandejaEvaluador();
     } else {
       this.solicitudesFacade.cargarBandejaCreador();
     }

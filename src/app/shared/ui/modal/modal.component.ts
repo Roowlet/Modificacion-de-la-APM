@@ -95,11 +95,13 @@ const MODAL_PRESETS: Record<Exclude<ModalVariant, "custom">, ModalPreset> = {
     confirmLabel: "Aceptar",
   },
   validate: {
-    title: "¿Validar solicitud?",
-    description: "La solicitud será validada.",
+    title: "¿Validar documento de solicitud?",
+    description: "Como resultado de la evaluación de la solicitud, el documento de solicitud pasará a estado validado.",
     icon: "task_alt",
     illustration: "assets/figma/modals/validate.svg",
     confirmLabel: "Aceptar",
+    requiresReason: true,
+    confirmDisabled: true,
   },
   approve: {
     title: "¿Aprobar solicitud?",
@@ -163,7 +165,8 @@ const MODAL_PRESETS: Record<Exclude<ModalVariant, "custom">, ModalPreset> = {
  *   `siaf-documents-records-page` (`custom` con ilustración).
  * - Con `custom` y contenido proyectado para diálogos cortos con campos, como «Cambiar contraseña» del escritorio
  *   virtual.
- * - `observe` y `reject` para pedir el motivo (`reason` / `reasonChange`): Aceptar se habilita al escribirlo.
+ * - `observe`, `reject` y `validate` para pedir un comentario (`reason` / `reasonChange`): Aceptar se habilita al
+ *   escribirlo (en `validate`, los «Comentarios de evaluación» del evaluador).
  * @evitar
  * - Repetir a mano en una request-page los seis modales del flujo: usar `siaf-request-approval-modals`.
  * - Para avisar el resultado después de confirmar: usar `siaf-snackbar`; para bloquear mientras se procesa,

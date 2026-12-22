@@ -257,7 +257,7 @@ export class LoginComponent {
     };
   }
   // DNIs de los usuarios demo seleccionables; el resto se muestra deshabilitado.
-  private static readonly DNIS_ACTIVOS = new Set(['11111111', '44444444', '55555555']);
+  private static readonly DNIS_ACTIVOS = new Set(['11111111', '66666666', '77777777', '44444444', '55555555']);
   readonly usuariosDemoActivos: ListItem[] = USUARIOS_DEMO
     .filter((u) => LoginComponent.DNIS_ACTIVOS.has(u.dni))
     .map(LoginComponent.toListItem);

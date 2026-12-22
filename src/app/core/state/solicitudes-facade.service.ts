@@ -27,6 +27,7 @@ const BANDEJA_POLLING_INTERVAL_MS = 30_000;
 const ESTADO_MAP: Record<string, EstadoSolicitudDemo> = {
   ELABORADO: ESTADO.ELABORADO,
   VERIFICADO: ESTADO.VERIFICADO,
+  VALIDADO: ESTADO.VALIDADO,
   APROBADO: ESTADO.APROBADO,
   RECHAZADO: ESTADO.RECHAZADO,
   OBSERVADO: ESTADO.OBSERVADO,
@@ -187,13 +188,14 @@ export class SolicitudesFacadeService {
 
   /** Última bandeja cargada — para que `recargarBandeja` refresque la misma
    *  vista (rol + tipos + búsqueda/página) tras una acción masiva o el polling. */
-  private _ultimoRol: 'creator' | 'approver' = 'creator';
+  private _ultimoRol: 'creator' | 'approver' | 'evaluador' = 'creator';
   private _ultimosTipos?: string[];
   private _ultimaQuery?: BandejaQuery;
 
   /** Recarga la bandeja vigente (mismo rol, tipos y consulta de la última carga). */
   recargarBandeja(): void {
     if (this._ultimoRol === 'approver') this.cargarBandejaAprobador(this._ultimosTipos, this._ultimaQuery);
+    else if (this._ultimoRol === 'evaluador') this.cargarBandejaEvaluador(this._ultimosTipos, this._ultimaQuery);
     else this.cargarBandejaCreador(this._ultimosTipos, this._ultimaQuery);
   }
 
@@ -235,6 +237,25 @@ export class SolicitudesFacadeService {
     });
   }
 
+  cargarBandejaEvaluador(tipos?: string[], query?: BandejaQuery): void {
+    this._ultimoRol = 'evaluador';
+    this._ultimosTipos = tipos;
+    this._ultimaQuery = query;
+    this._isLoading.set(true);
+    this._error.set(null);
+    this.api.bandejaEvaluador(tipos, query).subscribe({
+      next: res => {
+        const { items, total } = normalizarBandeja(res);
+        this.state.loadAll(items.filter(esVisible).map(mapResponse), total);
+        this._isLoading.set(false);
+      },
+      error: err => {
+        this._error.set(err?.error?.message ?? 'Error al cargar la bandeja.');
+        this._isLoading.set(false);
+      },
+    });
+  }
+
   iniciarBandeja(role: SolicitudeHeaderRole | string, destroyRef: DestroyRef, tipos?: string[], query?: BandejaQuery): void {
     if (role === 'approver') {
       this.cargarBandejaAprobador(tipos, query);
@@ -243,6 +264,11 @@ export class SolicitudesFacadeService {
       interval(BANDEJA_POLLING_INTERVAL_MS)
         .pipe(takeUntilDestroyed(destroyRef))
         .subscribe(() => this.cargarBandejaAprobador(this._ultimosTipos, this._ultimaQuery));
+    } else if (role === 'evaluador') {
+      this.cargarBandejaEvaluador(tipos, query);
+      interval(BANDEJA_POLLING_INTERVAL_MS)
+        .pipe(takeUntilDestroyed(destroyRef))
+        .subscribe(() => this.cargarBandejaEvaluador(this._ultimosTipos, this._ultimaQuery));
     } else {
       this.cargarBandejaCreador(tipos, query);
     }
@@ -282,6 +308,9 @@ export class SolicitudesFacadeService {
 
   verificar(id: string): Observable<void> {
     return this.cambiarEstadoYRefrescar(id, 'VERIFICADO');
+  }
+  validar(id: string, comentario?: string): Observable<void> {
+    return this.cambiarEstadoYRefrescar(id, 'VALIDADO', comentario);
   }
   eliminar(id: string): Observable<void> {
     return this.cambiarEstadoYRefrescar(id, 'ELIMINADO');

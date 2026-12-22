@@ -44,7 +44,7 @@ const ENTIDAD = {
 
 function perfil(
   id: string,
-  rolCodigo: 'CREADOR' | 'CONFIGURADOR' | 'APROBADOR' | 'VISUALIZADOR_CONSULTAS',
+  rolCodigo: 'CREADOR' | 'CONFIGURADOR' | 'APROBADOR' | 'EVALUADOR' | 'VISUALIZADOR_CONSULTAS',
   rol: string,
   perfilFuncional: string,
 ): PerfilItem {
@@ -76,6 +76,26 @@ export const USUARIOS_DEMO: UsuarioDemo[] = [
     apellidoMaterno: 'Soto',
     descripcion: 'Aprobador: aprueba, observa o rechaza',
     perfiles: [perfil('perfil-luis-aprobador', 'APROBADOR', 'Aprobador', 'Aprobador de cuentas bancarias')],
+  },
+  {
+    id: 'usr-dennis',
+    dni: '66666666',
+    email: 'dennis.fernandez@taller.pe',
+    nombres: 'Dennis',
+    apellidoPaterno: 'Fernández',
+    apellidoMaterno: 'Bances',
+    descripcion: 'Evaluador: valida u observa lo verificado',
+    perfiles: [perfil('perfil-dennis-evaluador', 'EVALUADOR', 'Evaluador', 'Evaluador de la modificación de la APM')],
+  },
+  {
+    id: 'usr-cesar',
+    dni: '77777777',
+    email: 'cesar.rosario@taller.pe',
+    nombres: 'Cesar',
+    apellidoPaterno: 'Rosario',
+    apellidoMaterno: '',
+    descripcion: 'Aprobador: aprueba, observa o rechaza',
+    perfiles: [perfil('perfil-cesar-aprobador', 'APROBADOR', 'Aprobador', 'Aprobador de la modificación de la APM')],
   },
   {
     id: 'usr-pedro',

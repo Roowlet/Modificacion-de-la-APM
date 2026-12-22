@@ -23,13 +23,14 @@ import { ActionTrackerComponent, ActionTrackerSummary } from '../../../../../sha
 import { ButtonComponent } from '../../../../../shared/ui/button/button.component';
 import { DocumentSummaryCardComponent } from '../../../../../shared/ui/document-summary-card/document-summary-card.component';
 import { FlowStatus } from '../../../../../shared/ui/flow-status-tag/flow-status-tag.component';
+import { ReadonlyFieldComponent } from '../../../../../shared/ui/readonly-field/readonly-field.component';
 import { SnackbarVariant } from '../../../../../shared/ui/snackbar/snackbar.component';
 import { TextAreaControlComponent } from '../../../../../shared/ui/text-area-control/text-area-control.component';
 import { UploadSideNavComponent } from '../../../../../shared/ui/upload-side-nav/upload-side-nav.component';
 import { UploadedFileCardComponent, UploadedFileInfo } from '../../../../../shared/ui/uploaded-file-card/uploaded-file-card.component';
 import { buildProcessBreadcrumbs } from '../../../../../shared/utils/breadcrumbs.util';
 import { crearSnapshotFormulario, identidadArchivo } from '../../../../../shared/utils/form-snapshot.util';
-import { MIN_CARACTERES_TEXTO_LIBRE } from '../../../../../shared/utils/texto-libre.util';
+import { MIN_CARACTERES_TEXTO_LIBRE, cumpleMinimoTextoLibre } from '../../../../../shared/utils/texto-libre.util';
 import { PROCESS_ID, PROCESS_ROUTE, REQUEST_SEGMENT } from '../../config/modificacion-apm.rutas';
 import { CODIGO_DOCUMENTO, NOMBRE_DOCUMENTO, TIPO_ACCION, TIPO_ACCION_LABEL } from '../../models/modificacion-apm.model';
 
@@ -44,10 +45,11 @@ function numeroCorto(numero: string | null | undefined): string {
  * Solicitud de modificación de la APM (SRMA): página de solicitud sobre la plantilla `siaf-solicitude-page-layout`.
  *
  * A diferencia del proceso de ejemplo de cuentas bancarias, el documento se elabora desde su propia
- * estructura de gastos; el sustento es opcional. El flujo de estados es el genérico del taller.
+ * estructura de gastos. El flujo de estados es el genérico del taller.
  *
- * Grabar (se habilita con una fila de la grilla calculada): crear la solicitud → subir el sustento si lo hay
- * → pasar a ELABORADO (genera el número).
+ * Grabar (se habilita con una fila de la grilla calculada, el detalle de modificación con el mínimo de caracteres
+ * y el documento de sustento adjunto —ambos obligatorios—): crear la solicitud → subir el sustento → pasar a
+ * ELABORADO (genera el número).
  * El creador edita, verifica o elimina; el aprobador aprueba, observa o rechaza un documento VERIFICADO.
  */
 @Component({
@@ -59,6 +61,7 @@ function numeroCorto(numero: string | null | undefined): string {
     DetailHistoryTabsComponent,
     DocumentSummaryCardComponent,
     EstructuraGastosComponent,
+    ReadonlyFieldComponent,
     RequestApprovalModalsComponent,
     SolicitudeFormCardComponent,
     SolicitudeInfoCardComponent,
@@ -95,9 +98,25 @@ export class ModificacionApmRequestComponent implements OnInit {
   readonly cargando = signal(false);
   readonly saving = signal(false);
 
-  readonly headerRole = computed<'creator' | 'approver'>(() => (this.permissions.currentRole() === 'approver' ? 'approver' : 'creator'));
+  readonly headerRole = computed<'creator' | 'evaluador' | 'approver'>(() => {
+    const rol = this.permissions.currentRole();
+    if (rol === 'approver') return 'approver';
+    if (rol === 'evaluador') return 'evaluador';
+    return 'creator';
+  });
+
+  // ── Modo de la grilla según el rol ────────────────────────────────
+  /** Las columnas de evaluación se muestran para el evaluador y el aprobador (no para el creador). */
+  readonly mostrarEvaluacion = computed(() => this.headerRole() !== 'creator');
+  /** El evaluador registra su evaluación solo mientras el documento está verificado. */
+  readonly evaluacionEditable = computed(() => this.headerRole() === 'evaluador' && this.estado() === 'VERIFICADO');
   readonly elaborado = computed(() => this.estado() !== 'NUEVO');
   readonly soloLectura = computed(() => this.elaborado() && !this.editando());
+  /**
+   * Solo el creador edita las columnas de la entidad (clasificación, tipo y ajuste), y únicamente mientras el
+   * documento no es solo lectura: al grabar queda bloqueado hasta pulsar «Editar».
+   */
+  readonly creadorEditable = computed(() => this.headerRole() === 'creator' && !this.soloLectura());
   readonly puedeVerificar = computed(() => ['ELABORADO', 'OBSERVADO'].includes(this.estado()));
   readonly numeroDocumento = computed(() => this.solicitud()?.numero ?? '');
   /** Correlativo corto del documento (p. ej. «0001»), como lo muestra el diseño en la cabecera y la lista. */
@@ -110,6 +129,7 @@ export class ModificacionApmRequestComponent implements OnInit {
       case 'OBSERVADO': return 'observed';
       case 'RECHAZADO': return 'rejected';
       case 'VERIFICADO': return 'verified';
+      case 'VALIDADO': return 'validated';
       case 'ELIMINADO': return 'deleted';
       case 'ELABORADO': return 'elaborated';
       default: return 'new';
@@ -122,6 +142,7 @@ export class ModificacionApmRequestComponent implements OnInit {
       OBSERVADO: ESTADO.OBSERVADO,
       RECHAZADO: ESTADO.RECHAZADO,
       VERIFICADO: ESTADO.VERIFICADO,
+      VALIDADO: ESTADO.VALIDADO,
       ELIMINADO: ESTADO.ELIMINADO,
     };
     return etiquetas[this.estado()] ?? ESTADO.ELABORADO;
@@ -148,15 +169,26 @@ export class ModificacionApmRequestComponent implements OnInit {
 
   /** `true` cuando la grilla tiene al menos una fila calculada (tipo + monto confirmado con el check). */
   readonly gridCalculado = signal(false);
+  /** `true` cuando el evaluador completó la evaluación de las filas evaluables de la grilla. */
+  readonly gridEvaluado = signal(false);
 
   /** Referencia a la grilla para tomar su instantánea al grabar. */
   @ViewChild(EstructuraGastosComponent) private grid?: EstructuraGastosComponent;
   /** Estructura de gastos grabada en la solicitud, para restaurarla al abrir el documento. */
   readonly estructuraCargada = signal<EstructuraGastosSnapshot | null>(null);
 
-  // «Grabar» se habilita en cuanto la grilla tiene una fila calculada (tipo + monto confirmado
-  // con el check) y no es solo lectura. El sustento es opcional para SRMA.
-  readonly formValido = computed(() => !this.soloLectura() && this.gridCalculado());
+  // «Grabar» se habilita cuando no es solo lectura, la grilla tiene una fila calculada (tipo + monto confirmado
+  // con el check), el detalle de modificación cumple el mínimo de caracteres y hay un documento de sustento:
+  // ambos son obligatorios. El error del detalle lo muestra el propio `text-area-control` (mínimo/obligatorio).
+  readonly formValido = computed(() =>
+    !this.soloLectura() && this.gridCalculado() && cumpleMinimoTextoLibre(this.justificacion()) && !!this.sustento(),
+  );
+
+  // «Validar» (evaluador) se habilita cuando completó el ajuste de la evaluación de las filas habilitadas de la grilla
+  // y el documento ya trae el detalle de modificación y el documento de sustento (obligatorios del creador).
+  readonly validacionLista = computed(() =>
+    this.gridEvaluado() && cumpleMinimoTextoLibre(this.justificacion()) && !!this.sustento(),
+  );
 
   // ── Historial y trazabilidad (del historial de estados) ───────────
   private readonly fuentesHistorial = computed<HistorialSource[]>(() =>
@@ -180,8 +212,8 @@ export class ModificacionApmRequestComponent implements OnInit {
       return { label, actionBy: nombre.toUpperCase(), date: h ? new Date(h.createdAt).toLocaleString('es-PE') : '' };
     };
     // La modificación de la APM tiene cuatro pasos (diseño): Elaborado · Verificado · Validado · Aceptado.
-    // El flujo del taller no produce el estado VALIDADO, así que ese paso queda «No asignado aún» (como en el diseño);
-    // el cuarto paso (aceptación final) refleja la decisión del aprobador, o la excepción (observado/rechazado).
+    // El evaluador produce el estado VALIDADO (o la excepción OBSERVADO); mientras no ocurra, ese paso queda
+    // «No asignado aún». El cuarto paso (aceptación final) refleja la decisión del aprobador, o la excepción.
     const cuarto = this.estado() === 'OBSERVADO'
       ? quien('OBSERVADO', 'Observado por')
       : this.estado() === 'RECHAZADO' ? quien('RECHAZADO', 'Rechazado por') : quien('APROBADO', 'Aceptado por');
@@ -198,6 +230,7 @@ export class ModificacionApmRequestComponent implements OnInit {
   readonly modalVerificar = signal(false);
   readonly modalEliminar = signal(false);
   readonly modalAprobar = signal(false);
+  readonly modalValidar = signal(false);
   readonly modalObservar = signal(false);
   readonly modalRechazar = signal(false);
   readonly comentario = signal('');
@@ -292,11 +325,13 @@ export class ModificacionApmRequestComponent implements OnInit {
   }
 
   abrirAprobar(): void { this.comentario.set(''); this.modalAprobar.set(true); }
+  abrirValidar(): void { this.comentario.set(''); this.modalValidar.set(true); }
   abrirObservar(): void { this.comentario.set(''); this.modalObservar.set(true); }
   abrirRechazar(): void { this.comentario.set(''); this.motivoRechazo.set(''); this.modalRechazar.set(true); }
 
   cerrarModalesAprobador(): void {
     this.modalAprobar.set(false);
+    this.modalValidar.set(false);
     this.modalObservar.set(false);
     this.modalRechazar.set(false);
   }
@@ -304,6 +339,17 @@ export class ModificacionApmRequestComponent implements OnInit {
   onConfirmarAprobar(): void {
     this.modalAprobar.set(false);
     this.accion((id) => this.solicitudesFacade.aprobar(id), 'creation-approved');
+  }
+
+  onConfirmarValidar(): void {
+    this.modalValidar.set(false);
+    // El evaluador graba primero su estructura de evaluación y luego valida el documento con sus comentarios.
+    const estructura = this.grid?.snapshot() ?? null;
+    const comentario = this.comentario();
+    this.accion(
+      (id) => this.solicitudesApi.guardarEvaluacion(id, estructura).pipe(switchMap(() => this.solicitudesFacade.validar(id, comentario))),
+      'modification-validated',
+    );
   }
 
   onConfirmarObservar(): void {

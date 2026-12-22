@@ -15,6 +15,8 @@ export type SnackbarVariant =
   | 'creation-elaborated'
   | 'creation-verified'
   | 'modification-verified'
+  | 'creation-validated'
+  | 'modification-validated'
   | 'creation-approved'
   | 'modification-approved'
   | 'creation-observed'
@@ -83,6 +85,14 @@ const SNACKBAR_PRESETS: Record<Exclude<SnackbarVariant, 'custom'>, SnackbarPrese
   'modification-verified': {
     requestType: 'modificación',
     requestAction: 'verificado'
+  },
+  'creation-validated': {
+    requestType: 'creación',
+    requestAction: 'validado'
+  },
+  'modification-validated': {
+    requestType: 'modificación',
+    requestAction: 'validado'
   },
   'creation-approved': {
     requestType: 'creación',

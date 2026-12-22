@@ -1,5 +1,8 @@
 import { ChangeDetectionStrategy, Component, Input, OnChanges, OnInit, inject } from '@angular/core';
+import { Router } from '@angular/router';
 
+import { REQUEST_ROUTE as REQUEST_ROUTE_APM } from '../../modules/presupuesto/modificacion-apm/config/modificacion-apm.rutas';
+import { NOMBRE_DOCUMENTO as NOMBRE_DOCUMENTO_APM } from '../../modules/presupuesto/modificacion-apm/models/modificacion-apm.model';
 import { CustomFilterApplyEvent, CustomFilterComponent, FilterRow } from '../../shared/components/custom-filter/custom-filter.component';
 import { FilterPillComponent } from '../../shared/components/filter-pill/filter-pill.component';
 import { FlowStatusTagComponent } from '../../shared/ui/flow-status-tag/flow-status-tag.component';
@@ -16,16 +19,27 @@ import { ESTADO, ESTADOS_RESPUESTA_APROBADOR } from '../../core/models/documento
 
 type TrayDocumentRow = {
   document: string;
+  /** Número formal completo (para búsqueda y filtros por código de documento). */
   number: string;
+  /** Correlativo corto que se muestra en la columna NÚMERO (coincide con el del documento). */
+  displayNumber: string;
   actionType: string;
   status: TrayDocumentStatus;
   system: string;
   date: string;
-  institutionalScope: string;
   entity: string;
+  /** Ruta del documento para abrirlo desde la fila (vacío si la fila no enlaza). */
+  linkRoute: string;
 };
 
-type TrayDocumentStatus = 'Elaborado' | 'Verificado' | 'Eliminado' | 'Aprobado' | 'Observado' | 'Rechazado';
+/** Correlativo corto del documento (p. ej. «0001») a partir del número formal; «—» si aún no tiene número. */
+function numeroCorto(numero: string | null | undefined): string {
+  if (!numero) return '—';
+  const grupo = numero.match(/-(\d{4,})-/);
+  return grupo ? String(Number(grupo[1])).padStart(4, '0') : numero;
+}
+
+type TrayDocumentStatus = 'Elaborado' | 'Verificado' | 'Validado' | 'Eliminado' | 'Aprobado' | 'Observado' | 'Rechazado';
 type TrayTitle = 'Recibidos' | 'Enviados' | 'Borradores' | 'Papelera' | string;
 
 type AppliedCustomFilter = {
@@ -156,36 +170,38 @@ type AppliedCustomFilter = {
             />
 
             <div class="siaf-table-scroll min-w-0">
-              <table class="w-full min-w-[1216px] border-collapse text-left text-sm">
+              <table class="w-full min-w-[1080px] border-collapse text-left text-sm">
                 <thead>
                   <tr class="h-10 bg-[var(--sys-color-bg-surfaces-surface-high)] text-xs font-bold uppercase text-text">
                     <th class="w-12 rounded-l-siaf-sm px-siaf-sm py-siaf-sm"></th>
-                    <th class="w-[260px] px-siaf-md py-siaf-sm">Documento</th>
+                    <th class="w-[280px] px-siaf-md py-siaf-sm">Documento</th>
                     <th class="w-[90px] px-siaf-md py-siaf-sm">N&uacute;mero</th>
                     <th class="w-[140px] px-siaf-md py-siaf-sm">Tipo de acci&oacute;n</th>
                     <th class="w-[120px] px-siaf-md py-siaf-sm">Estado</th>
-                    <th class="w-[200px] px-siaf-md py-siaf-sm">Sistema</th>
-                    <th class="w-[120px] px-siaf-md py-siaf-sm">Fecha de re...</th>
-                    <th class="w-[131px] px-siaf-md py-siaf-sm">ID Entidad</th>
-                    <th class="w-[286px] px-siaf-md py-siaf-sm">Entidad</th>
+                    <th class="w-[150px] px-siaf-md py-siaf-sm">Sistema</th>
+                    <th class="w-[120px] px-siaf-md py-siaf-sm">Fecha de registro</th>
+                    <th class="w-[280px] px-siaf-md py-siaf-sm">Entidad</th>
                     <th class="sticky right-0 w-14 rounded-r-siaf-sm bg-[var(--sys-color-bg-surfaces-surface-high)] px-siaf-sm py-siaf-sm"></th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (row of paginatedRows; track row.document + row.number) {
-                    <tr class="h-[58px] border-b border-[var(--sys-color-divider-default)] bg-surface text-[var(--sys-color-text-neutral-medium)] hover:bg-[var(--sys-color-bg-states-light-hover)]">
-                      <td class="px-siaf-sm py-siaf-sm"><input class="size-4 accent-[var(--sys-color-icon-states-enabled)]" type="checkbox" /></td>
-                      <td class="px-siaf-md py-siaf-sm" [class.font-bold]="$index === 0">{{ row.document }}</td>
-                      <td class="px-siaf-md py-siaf-sm" [class.font-bold]="$index === 0">{{ row.number }}</td>
-                      <td class="px-siaf-md py-siaf-sm" [class.font-bold]="$index === 0">{{ row.actionType }}</td>
+                    <tr
+                      class="h-[58px] border-b border-[var(--sys-color-divider-default)] bg-surface text-[var(--sys-color-text-neutral-medium)] hover:bg-[var(--sys-color-bg-states-light-hover)]"
+                      [class.cursor-pointer]="row.linkRoute"
+                      (click)="abrirDocumento(row)"
+                    >
+                      <td class="px-siaf-sm py-siaf-sm" (click)="$event.stopPropagation()"><input class="size-4 accent-[var(--sys-color-icon-states-enabled)]" type="checkbox" /></td>
+                      <td class="px-siaf-md py-siaf-sm uppercase" [class.font-bold]="$index === 0">{{ row.document }}</td>
+                      <td class="px-siaf-md py-siaf-sm uppercase" [class.font-bold]="$index === 0">{{ row.displayNumber }}</td>
+                      <td class="px-siaf-md py-siaf-sm uppercase" [class.font-bold]="$index === 0">{{ row.actionType }}</td>
                       <td class="px-siaf-md py-siaf-sm">
                         <siaf-flow-status-tag [status]="row.status" size="small" />
                       </td>
-                      <td class="px-siaf-md py-siaf-sm" [class.font-bold]="$index === 0">{{ row.system }}</td>
-                      <td class="px-siaf-md py-siaf-sm" [class.font-bold]="$index === 0">{{ row.date }}</td>
-                      <td class="px-siaf-md py-siaf-sm" [class.font-bold]="$index === 0">{{ row.institutionalScope }}</td>
-                      <td class="px-siaf-md py-siaf-sm" [class.font-bold]="$index === 0">{{ row.entity }}</td>
-                      <td class="sticky right-0 border-l border-[var(--sys-color-divider-strong)] bg-surface px-siaf-sm py-siaf-xs">
+                      <td class="px-siaf-md py-siaf-sm uppercase" [class.font-bold]="$index === 0">{{ row.system }}</td>
+                      <td class="px-siaf-md py-siaf-sm uppercase" [class.font-bold]="$index === 0">{{ row.date }}</td>
+                      <td class="px-siaf-md py-siaf-sm uppercase" [class.font-bold]="$index === 0">{{ row.entity }}</td>
+                      <td class="sticky right-0 border-l border-[var(--sys-color-divider-strong)] bg-surface px-siaf-sm py-siaf-xs" (click)="$event.stopPropagation()">
                         <button class="inline-flex size-8 items-center justify-center rounded-siaf-md transition hover:bg-surface-muted active:bg-[var(--sys-color-bg-states-light-pressed)]" type="button" aria-label="Historial">
                           <siaf-icon name="history" [size]="20" />
                         </button>
@@ -237,6 +253,12 @@ export class TrayDocumentsViewComponent implements OnInit, OnChanges {
   private readonly solicitudesState = inject(SolicitudesStateService);
   private readonly solicitudesFacade = inject(SolicitudesFacadeService);
   private readonly permissionService = inject(PermissionService);
+  private readonly router = inject(Router);
+
+  /** Abre el documento de la fila (si enlaza). */
+  abrirDocumento(row: TrayDocumentRow): void {
+    if (row.linkRoute) void this.router.navigate([row.linkRoute]);
+  }
 
   @Input() title = 'Borradores';
 
@@ -260,7 +282,6 @@ export class TrayDocumentsViewComponent implements OnInit, OnChanges {
     { label: 'Estado', value: 'status' },
     { label: 'Sistema', value: 'system' },
     { label: 'Fecha', value: 'date' },
-    { label: 'ID Entidad', value: 'institutionalScope' },
     { label: 'Entidad', value: 'entity' }
   ];
 
@@ -276,14 +297,15 @@ export class TrayDocumentsViewComponent implements OnInit, OnChanges {
   readonly filterValorOptions = [
     { label: ESTADO.ELABORADO, value: ESTADO.ELABORADO },
     { label: ESTADO.VERIFICADO, value: ESTADO.VERIFICADO },
+    { label: ESTADO.VALIDADO, value: ESTADO.VALIDADO },
     { label: ESTADO.ELIMINADO, value: ESTADO.ELIMINADO },
     { label: ESTADO.APROBADO, value: ESTADO.APROBADO },
     { label: ESTADO.OBSERVADO, value: ESTADO.OBSERVADO },
     { label: ESTADO.RECHAZADO, value: ESTADO.RECHAZADO },
     { label: 'Creacion', value: 'Creacion' },
     { label: 'Solicitud de notificacion', value: 'Solicitud de notificacion' },
-    { label: 'Sistema Nacional de Contabilidad', value: 'Sistema Nacional de Contabilidad' },
-    { label: '1. Institucional', value: '1. Institucional' }
+    { label: 'Presupuesto', value: 'Presupuesto' },
+    { label: 'Sistema Nacional de Contabilidad', value: 'Sistema Nacional de Contabilidad' }
   ];
 
   /** Menús de la barra: siaf-icon-dropdown-menu, que dibuja con siaf-menu. */
@@ -310,22 +332,33 @@ export class TrayDocumentsViewComponent implements OnInit, OnChanges {
       Papelera:   [ESTADO.ELIMINADO],
     },
     approver: {
-      Recibidos: [ESTADO.VERIFICADO],
+      Recibidos: [ESTADO.VERIFICADO, ESTADO.VALIDADO],
       Enviados:  ESTADOS_RESPUESTA_APROBADOR,
+    },
+    // El evaluador recibe lo verificado (para validar u observar) y envía lo validado u observado.
+    evaluador: {
+      Recibidos: [ESTADO.VERIFICADO],
+      Enviados:  [ESTADO.VALIDADO, ESTADO.OBSERVADO],
     },
   };
 
-  get statusFilterOptions(): TrayDocumentStatus[] {
+  private roleKey(): 'creator' | 'approver' | 'evaluador' {
     const role = this.permissionService.currentRole();
-    const roleKey = role === 'approver' ? 'approver' : 'creator';
-    return this.SECTION_STATES[roleKey][this.title] ?? [];
+    if (role === 'approver') return 'approver';
+    if (role === 'evaluador') return 'evaluador';
+    return 'creator';
+  }
+
+  get statusFilterOptions(): TrayDocumentStatus[] {
+    return this.SECTION_STATES[this.roleKey()][this.title] ?? [];
   }
 
   readonly actionTypeFilterOptions = ['Creacion'];
 
   /** Pendientes primero: Observado/Rechazado arriba en Recibidos del creador; Verificado arriba para el aprobador. */
   private readonly STATUS_PRIORITY_BY_ROLE: Record<string, Record<string, number>> = {
-    approver: { Verificado: 0, Observado: 1, Aprobado: 2, Rechazado: 3 },
+    approver: { Verificado: 0, Validado: 1, Observado: 2, Aprobado: 3, Rechazado: 4 },
+    evaluador: { Verificado: 0, Validado: 1, Observado: 2 },
     creator:  { Observado: 0, Rechazado: 1, Elaborado: 2, Verificado: 3, Aprobado: 4, Eliminado: 5 },
   };
 
@@ -378,17 +411,20 @@ export class TrayDocumentsViewComponent implements OnInit, OnChanges {
     const role = this.permissionService.currentRole();
     if (role === 'approver') {
       this.solicitudesFacade.cargarBandejaAprobador();
+    } else if (role === 'evaluador') {
+      this.solicitudesFacade.cargarBandejaEvaluador();
     } else {
       this.solicitudesFacade.cargarBandejaCreador();
     }
   }
 
   get rowsForCurrentTray(): TrayDocumentRow[] {
-    const role = this.permissionService.currentRole();
-    const roleKey = role === 'approver' ? 'approver' : 'creator';
-    const solicitudes = role === 'approver'
+    const roleKey = this.roleKey();
+    const solicitudes = roleKey === 'approver'
       ? this.solicitudesState.bandejaAprobador()
-      : this.solicitudesState.bandejaCreador();
+      : roleKey === 'evaluador'
+        ? this.solicitudesState.bandejaEvaluador()
+        : this.solicitudesState.bandejaCreador();
 
     const allowedStates = this.SECTION_STATES[roleKey][this.title];
     const filtered = allowedStates
@@ -399,15 +435,24 @@ export class TrayDocumentsViewComponent implements OnInit, OnChanges {
   }
 
   private mapSolicitudToRow(s: SolicitudDemo): TrayDocumentRow {
+    // La fila abre el documento solo para la «Modificación de la APM» (único proceso
+    // con pantalla de solicitud enlazada desde la bandeja). El diseño muestra el
+    // correlativo corto (0001) en NÚMERO, que coincide con el número del documento.
+    const esApm = s.tipoDocumento === NOMBRE_DOCUMENTO_APM;
+    // El «Sistema» depende del proceso: la Modificación de la APM es del Sistema de Presupuesto.
+    const sistema = esApm ? 'Presupuesto' : 'Sistema Nacional de Contabilidad';
+    // La «Entidad» se muestra como «código - nombre» (p. ej. «0001 - Ministerio de Economía y Finanzas»).
+    const entidad = s.entidadCodigo ? `${s.entidadCodigo} - ${s.entidad}` : s.entidad;
     return {
       document: s.tipoDocumento,
       number: s.numero || '-',
+      displayNumber: numeroCorto(s.numero),
       actionType: s.tipoAccion,
       status: s.estado as TrayDocumentStatus,
-      system: 'Sistema Nacional de Contabilidad',
+      system: sistema,
       date: s.fecha,
-      institutionalScope: s.cuentas[0]?.institutionalScopes || '-',
-      entity: s.entidad,
+      entity: entidad,
+      linkRoute: esApm ? `${REQUEST_ROUTE_APM}/${s.id}` : '',
     };
   }
 

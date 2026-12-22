@@ -6,7 +6,7 @@ import { IconComponent } from '../../ui/icon/icon.component';
 import { TooltipDirective } from '../../ui/tooltip/tooltip.directive';
 
 export type SolicitudeHeaderType = 'readonly' | 'actions';
-export type SolicitudeHeaderRole = 'creator' | 'reviewer' | 'approver';
+export type SolicitudeHeaderRole = 'creator' | 'reviewer' | 'evaluador' | 'approver';
 export type SolicitudeHeaderState =
   | 'new'
   | 'edit'
@@ -49,6 +49,7 @@ type SolicitudeHeaderConfig = {
   showApprove?: boolean;
   showObserve?: boolean;
   showReject?: boolean;
+  showValidate?: boolean;
 };
 
 const CREATOR_HEADER_CONFIG: Partial<Record<SolicitudeHeaderState, SolicitudeHeaderConfig>> = {
@@ -177,6 +178,20 @@ const APPROVER_HEADER_CONFIG: Partial<Record<SolicitudeHeaderState, SolicitudeHe
     showObserve: true,
     showReject: true
   },
+  // El aprobador también puede resolver un documento ya VALIDADO por el evaluador.
+  validated: {
+    type: 'readonly',
+    showTag: false,
+    tagLabel: '',
+    tagTone: 'accent',
+    saveVariant: 'secondary',
+    showDelete: false,
+    showEdit: false,
+    showVerify: false,
+    showApprove: true,
+    showObserve: true,
+    showReject: true
+  },
   observed: {
     type: 'readonly',
     showTag: false,
@@ -209,8 +224,55 @@ const APPROVER_HEADER_CONFIG: Partial<Record<SolicitudeHeaderState, SolicitudeHe
   }
 };
 
+// El evaluador recibe un documento VERIFICADO: puede Validar u Observar (no edita ni elimina).
+const EVALUADOR_HEADER_CONFIG: Partial<Record<SolicitudeHeaderState, SolicitudeHeaderConfig>> = {
+  verified: {
+    type: 'readonly',
+    showTag: false,
+    tagLabel: '',
+    tagTone: 'accent',
+    saveVariant: 'secondary',
+    showDelete: false,
+    showEdit: false,
+    showVerify: false,
+    showObserve: true,
+    showValidate: true
+  },
+  validated: {
+    type: 'readonly',
+    showTag: false,
+    tagLabel: '',
+    tagTone: 'accent',
+    saveVariant: 'secondary',
+    showDelete: false,
+    showEdit: false,
+    showVerify: false
+  },
+  observed: {
+    type: 'readonly',
+    showTag: false,
+    tagLabel: '',
+    tagTone: 'accent',
+    saveVariant: 'secondary',
+    showDelete: false,
+    showEdit: false,
+    showVerify: false
+  },
+  approved: {
+    type: 'readonly',
+    showTag: false,
+    tagLabel: '',
+    tagTone: 'accent',
+    saveVariant: 'secondary',
+    showDelete: false,
+    showEdit: false,
+    showVerify: false
+  }
+};
+
 const HEADER_CONFIG_BY_ROLE: Partial<Record<SolicitudeHeaderRole, Partial<Record<SolicitudeHeaderState, SolicitudeHeaderConfig>>>> = {
   creator: CREATOR_HEADER_CONFIG,
+  evaluador: EVALUADOR_HEADER_CONFIG,
   approver: APPROVER_HEADER_CONFIG
 };
 
@@ -374,6 +436,9 @@ const MOBILE_PRIMARY_ACTION_CLASS =
           @if (resolvedShowApprove) {
             <siaf-button size="md" icon="inventory" (click)="approved.emit()">{{ approveLabel }}</siaf-button>
           }
+          @if (resolvedShowValidate) {
+            <siaf-button size="md" icon="assignment" [disabled]="validateDisabled" (click)="validated.emit()">{{ validateLabel }}</siaf-button>
+          }
           @if (resolvedShowVerify) {
             <siaf-button size="md" icon="task_alt" [disabled]="verifyDisabled" (click)="verified.emit()">{{ verifyLabel }}</siaf-button>
           }
@@ -433,6 +498,8 @@ export class SolicitudeHeaderComponent {
   @Input() saveVariant: SolicitudeHeaderButtonTone = 'secondary';
   @Input() saveDisabled = false;
   @Input() verifyDisabled = false;
+  /** Deshabilita «Validar» (evaluador) hasta completar la evaluación de la grilla y el detalle/sustento. */
+  @Input() validateDisabled = false;
   @Input() showDelete = false;
   @Input() showEdit = false;
   @Input() showVerify = true;
@@ -442,6 +509,7 @@ export class SolicitudeHeaderComponent {
   @Input() approveLabel = 'Aprobar';
   @Input() observeLabel = 'Observar';
   @Input() rejectLabel = 'Rechazar';
+  @Input() validateLabel = 'Validar';
 
   @Output() returned = new EventEmitter<void>();
   @Output() canceled = new EventEmitter<void>();
@@ -452,6 +520,7 @@ export class SolicitudeHeaderComponent {
   @Output() approved = new EventEmitter<void>();
   @Output() observed = new EventEmitter<void>();
   @Output() rejected = new EventEmitter<void>();
+  @Output() validated = new EventEmitter<void>();
 
   get containerClass(): string {
     return this.resolvedType === 'actions' ? 'min-h-[72px]' : 'min-h-[68px]';
@@ -515,6 +584,10 @@ export class SolicitudeHeaderComponent {
     return this.roleStateConfig?.showReject ?? false;
   }
 
+  get resolvedShowValidate(): boolean {
+    return this.roleStateConfig?.showValidate ?? false;
+  }
+
   readonly mobileActionClass = MOBILE_ACTION_CLASS;
   readonly mobilePrimaryActionClass = MOBILE_PRIMARY_ACTION_CLASS;
 
@@ -543,6 +616,7 @@ export class SolicitudeHeaderComponent {
     add(this.resolvedShowDelete, this.deleteLabel, 'delete', 'secondary', this.resolvedDeleteDisabled, this.deleted);
     add(this.resolvedShowEdit, this.editLabel, 'edit', this.resolvedEditVariant, false, this.edited);
     add(this.resolvedShowApprove, this.approveLabel, 'inventory', 'accent', false, this.approved);
+    add(this.resolvedShowValidate, this.validateLabel, 'assignment', 'accent', this.validateDisabled, this.validated);
     add(this.resolvedShowVerify, this.verifyLabel, 'task_alt', 'accent', this.verifyDisabled, this.verified);
     return actions;
   }

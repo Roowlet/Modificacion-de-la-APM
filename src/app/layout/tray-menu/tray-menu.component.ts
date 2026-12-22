@@ -108,17 +108,24 @@ export class TrayMenuComponent {
     const role = this.permissionService.currentRole();
     const unread = this.notifications.unreadCount();
     const isAprobador = role === 'approver';
+    const isEvaluador = role === 'evaluador';
+    // Aprobador y evaluador no tienen Borradores ni Papelera (no elaboran documentos).
+    const sinBorradores = isAprobador || isEvaluador;
 
     const recibidos = isAprobador
       ? this.solicitudesState.aprobadorRecibidosCount()
-      : this.solicitudesState.creadorRecibidosCount();
+      : isEvaluador
+        ? this.solicitudesState.evaluadorRecibidosCount()
+        : this.solicitudesState.creadorRecibidosCount();
 
     const enviados = isAprobador
       ? this.solicitudesState.aprobadorEnviadosCount()
-      : this.solicitudesState.creadorEnviadosCount();
+      : isEvaluador
+        ? this.solicitudesState.evaluadorEnviadosCount()
+        : this.solicitudesState.creadorEnviadosCount();
 
-    const borradores = isAprobador ? 0 : this.solicitudesState.creadorBorradoresCount();
-    const papelera   = isAprobador ? 0 : this.solicitudesState.creadorPapeleraCount();
+    const borradores = sinBorradores ? 0 : this.solicitudesState.creadorBorradoresCount();
+    const papelera   = sinBorradores ? 0 : this.solicitudesState.creadorPapeleraCount();
 
     const base: TrayItem[] = [
       { label: 'Recibidos',      icon: 'description',   count: this.fmt(recibidos) },
@@ -128,7 +135,8 @@ export class TrayMenuComponent {
       { label: 'Papelera',       icon: 'delete',        count: this.fmt(papelera) },
     ];
 
-    return base;
+    // El evaluador solo ve Recibidos, Enviados y Notificaciones (como el diseño de su bandeja).
+    return isEvaluador ? base.filter((i) => i.label !== 'Borradores' && i.label !== 'Papelera') : base;
   });
 
   isSelected(item: TrayItem): boolean {

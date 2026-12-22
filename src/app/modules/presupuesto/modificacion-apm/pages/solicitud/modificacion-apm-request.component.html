@@ -10,6 +10,7 @@
     [showReturn]="true"
     [saveDisabled]="!formValido() || saving()"
     [verifyDisabled]="!puedeVerificar() || cargando()"
+    [validateDisabled]="!validacionLista() || saving()"
     (returned)="regresar()"
     (canceled)="regresar()"
     (saved)="modalGrabar.set(true)"
@@ -19,6 +20,7 @@
     (approved)="abrirAprobar()"
     (observed)="abrirObservar()"
     (rejected)="abrirRechazar()"
+    (validated)="abrirValidar()"
   >
     @if (cargando()) {
       <div class="rounded-siaf-md bg-surface p-siaf-xl">
@@ -40,45 +42,73 @@
 
       <!-- ── Registro de estructura de gastos (maqueta visual) · el título va dentro, sobre la grilla ── -->
       <siaf-solicitude-form-card>
-        <siaf-estructura-gastos [estructuraInicial]="estructuraCargada()" (calculado)="gridCalculado.set($event)" />
+        <siaf-estructura-gastos
+          [estructuraInicial]="estructuraCargada()"
+          [mostrarEvaluacion]="mostrarEvaluacion()"
+          [evaluacionEditable]="evaluacionEditable()"
+          [creadorEditable]="creadorEditable()"
+          (calculado)="gridCalculado.set($event)"
+          (evaluado)="gridEvaluado.set($event)"
+        />
       </siaf-solicitude-form-card>
 
       <!-- ── Detalle de modificación y documento de sustento (diseño: tarjeta sin título, dos bloques) ── -->
       <siaf-solicitude-form-card>
-        <!-- Detalle de modificación (obligatorio) -->
-        <div class="flex flex-col gap-siaf-xs">
-          <h3 class="m-0 flex min-h-10 items-center text-sm font-bold uppercase text-text">
-            Detalle de modificación
-            <span class="ml-1 text-[var(--sys-color-text-feedback-danger)]">*</span>
-          </h3>
-          <text-area-control
-            placeholder="Descripción"
-            [required]="true"
-            [maxlength]="1000"
-            [minlength]="minCaracteresTexto"
-            [disabled]="soloLectura()"
-            [value]="justificacion()"
-            (valueChange)="justificacion.set($event)"
-          />
-        </div>
-
-        <!-- Documento de sustento de solicitud -->
-        <div class="flex flex-col gap-siaf-xs">
-          <div class="flex min-h-10 items-center justify-between gap-siaf-md">
-            <h3 class="m-0 text-sm font-bold uppercase text-text">Documento de sustento de solicitud</h3>
-            @if (!soloLectura()) {
-              <siaf-button variant="accent" size="md" icon="file_upload" [iconOnly]="true" ariaLabel="Subir documento" (click)="panelSustentoAbierto.set(true)" />
-            }
+        @if (headerRole() === 'creator') {
+          <!-- Creador: campos editables y obligatorios -->
+          <div class="flex flex-col gap-siaf-xs">
+            <h3 class="m-0 flex min-h-10 items-center text-sm font-bold uppercase text-text">
+              Detalle de modificación
+              <span class="ml-1 text-[var(--sys-color-text-feedback-danger)]">*</span>
+            </h3>
+            <text-area-control
+              placeholder="Descripción"
+              [required]="true"
+              [maxlength]="1000"
+              [minlength]="minCaracteresTexto"
+              [disabled]="soloLectura()"
+              [value]="justificacion()"
+              (valueChange)="justificacion.set($event)"
+            />
           </div>
 
-          @if (sustento()) {
-            <siaf-uploaded-file-card [file]="sustento()" [readonly]="soloLectura()" (replace)="panelSustentoAbierto.set(true)" (removed)="sustento.set(null)" />
-          } @else {
-            <div class="flex min-h-[49px] items-center rounded-siaf-md bg-[var(--sys-color-bg-surfaces-surface-low)] px-siaf-md py-siaf-sm">
-              <p class="m-0 text-sm text-[var(--sys-color-text-neutral-medium)]">No se han adjuntado archivos. Por favor, haga clic en el botón para subir un archivo.</p>
+          <div class="flex flex-col gap-siaf-xs">
+            <div class="flex min-h-10 items-center justify-between gap-siaf-md">
+              <h3 class="m-0 flex items-center text-sm font-bold uppercase text-text">
+                Documento de sustento de solicitud
+                <span class="ml-1 text-[var(--sys-color-text-feedback-danger)]">*</span>
+              </h3>
+              @if (!soloLectura()) {
+                <siaf-button variant="accent" size="md" icon="file_upload" [iconOnly]="true" ariaLabel="Subir documento" (click)="panelSustentoAbierto.set(true)" />
+              }
             </div>
-          }
-        </div>
+
+            @if (sustento()) {
+              <siaf-uploaded-file-card [file]="sustento()" [readonly]="soloLectura()" (replace)="panelSustentoAbierto.set(true)" (removed)="sustento.set(null)" />
+            } @else {
+              <div class="flex min-h-[49px] items-center rounded-siaf-md bg-[var(--sys-color-bg-surfaces-surface-low)] px-siaf-md py-siaf-sm">
+                <p class="m-0 text-sm text-[var(--sys-color-text-neutral-medium)]">No se han adjuntado archivos. Por favor, haga clic en el botón para subir un archivo.</p>
+              </div>
+            }
+          </div>
+        } @else {
+          <!-- Evaluador / aprobador: solo lectura (detalle como texto, sustento descargable) -->
+          <div class="flex flex-col gap-siaf-xs">
+            <h3 class="m-0 flex min-h-10 items-center text-sm font-bold uppercase text-text">Detalle de modificación</h3>
+            <readonly-field caption="Descripción" [value]="justificacion()" />
+          </div>
+
+          <div class="flex flex-col gap-siaf-xs">
+            <h3 class="m-0 flex min-h-10 items-center text-sm font-bold uppercase text-text">Documento de sustento de solicitud</h3>
+            @if (sustento()) {
+              <siaf-uploaded-file-card [file]="sustento()" [readonly]="true" [downloadable]="true" />
+            } @else {
+              <div class="flex min-h-[49px] items-center rounded-siaf-md bg-[var(--sys-color-bg-surfaces-surface-low)] px-siaf-md py-siaf-sm">
+                <p class="m-0 text-sm text-[var(--sys-color-text-neutral-medium)]">No se han adjuntado archivos.</p>
+              </div>
+            }
+          </div>
+        }
       </siaf-solicitude-form-card>
 
       <!-- ── Comentarios del aprobador y trazabilidad ── -->
@@ -99,6 +129,7 @@
     [verifyOpen]="modalVerificar()"
     [deleteOpen]="modalEliminar()"
     [approveOpen]="modalAprobar()"
+    [validateOpen]="modalValidar()"
     [observeOpen]="modalObservar()"
     [rejectOpen]="modalRechazar()"
     [saving]="saving()"
@@ -113,6 +144,7 @@
     (verifyConfirmed)="onConfirmarVerificar()"
     (deleteConfirmed)="onConfirmarEliminar()"
     (approveConfirmed)="onConfirmarAprobar()"
+    (validateConfirmed)="onConfirmarValidar()"
     (observeConfirmed)="onConfirmarObservar()"
     (rejectConfirmed)="onConfirmarRechazar()"
     (saveClosed)="modalGrabar.set(false)"

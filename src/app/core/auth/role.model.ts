@@ -2,6 +2,7 @@ export type UserRole =
   | 'creator'
   | 'configurator'
   | 'reviewer'
+  | 'evaluador'
   | 'approver'
   | 'consultas_viewer'
   | 'admin_sistema'
@@ -14,6 +15,7 @@ export const ROL_MAP: Record<string, UserRole> = {
   CONFIGURADOR: 'configurator',
   APROBADOR: 'approver',
   REVISOR: 'reviewer',
+  EVALUADOR: 'evaluador',
   VISUALIZADOR_CONSULTAS: 'consultas_viewer',
   ADMIN_SISTEMA: 'admin_sistema',
   ADMIN_ENTIDAD: 'admin_entidad',
@@ -34,6 +36,7 @@ export type Permission =
   | 'document.delete'
   | 'document.verify'
   | 'document.review'
+  | 'document.validate'
   | 'document.approve'
   | 'document.observe'
   | 'document.reject'
@@ -69,6 +72,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   creator: 'Creador',
   configurator: 'Creador',
   reviewer: 'Revisor',
+  evaluador: 'Evaluador',
   approver: 'Aprobador',
   consultas_viewer: 'Rol visualizador de consultas - Profesional',
   admin_sistema: 'Administrador del Sistema',
@@ -101,6 +105,13 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   ],
   reviewer: [
     'document.review', 'document.observe', 'document.read',
+    'chart_account.read',
+  ],
+  // Rol Evaluador: recibe los documentos verificados para validarlos u
+  // observarlos antes de que el aprobador los acepte. Solo lectura sobre el
+  // documento (no crea ni edita); sus acciones son Validar y Observar.
+  evaluador: [
+    'document.validate', 'document.observe', 'document.read',
     'chart_account.read',
   ],
   // Rol de solo consulta: únicamente lee para acceder a las consultas y

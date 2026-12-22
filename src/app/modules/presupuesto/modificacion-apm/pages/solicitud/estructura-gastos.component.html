@@ -54,6 +54,26 @@
               <th rowspan="2" class="eg-th" [style.width.px]="350" [style.minWidth.px]="350" [style.maxWidth.px]="350">Tipo de modificación</th>
               <th colspan="3" class="eg-th eg-th--group">Ajuste de la entidad/pliego</th>
               <th colspan="3" class="eg-th eg-th--group">Monto ajustado de la entidad/pliego</th>
+              @if (mostrarEvaluacion) {
+                <th colspan="3" class="eg-th eg-th--group">
+                  @if (evaluacionEditable) {
+                    <span class="inline-flex items-center justify-center gap-siaf-xxs">
+                      Ajuste de la evaluación
+                      <siaf-button
+                        variant="text"
+                        size="sm"
+                        icon="more_vert"
+                        [iconOnly]="true"
+                        ariaLabel="Opciones del ajuste de la evaluación"
+                        (click)="abrirMenuEval($event)"
+                      />
+                    </span>
+                  } @else {
+                    Ajuste de la evaluación
+                  }
+                </th>
+                <th colspan="3" class="eg-th eg-th--group">Monto ajustado de la evaluación</th>
+              }
               <th rowspan="2" class="eg-th" [style.minWidth.px]="88"><span class="sr-only">Acciones</span></th>
             </tr>
             <!-- Fila 2: columnas por año -->
@@ -82,6 +102,14 @@
               @for (anio of anios; track anio) {
                 <th class="eg-th eg-th--year" [style.minWidth.px]="120">{{ anio }}</th>
               }
+              @if (mostrarEvaluacion) {
+                @for (anio of anios; track anio) {
+                  <th class="eg-th eg-th--year" [style.minWidth.px]="120">{{ anio }}</th>
+                }
+                @for (anio of anios; track anio) {
+                  <th class="eg-th eg-th--year" [style.minWidth.px]="120">{{ anio }}</th>
+                }
+              }
             </tr>
           </thead>
 
@@ -90,7 +118,7 @@
               <tr>
                 <!-- Clasificador institucional (solo Anexo 1): código, entidad/pliego y unidad ejecutora -->
                 @if (esAnexo()) {
-                  @if (fila.esNueva) {
+                  @if (clasifEditable(fila)) {
                     <!-- Código: se autocompleta al elegir la Entidad/Pliego (solo lectura). -->
                     <td class="eg-td" [style.minWidth.px]="90">{{ fila.codigoInst }}</td>
                     <td class="eg-td" [style.minWidth.px]="300">
@@ -107,7 +135,7 @@
                 }
 
                 <!-- Clasificación: texto fijo en las filas del diseño; selects/inputs en las filas agregadas -->
-                @if (fila.esNueva) {
+                @if (clasifEditable(fila)) {
                   @if (esAnexo()) {
                     <!-- Código: se autocompleta al elegir la Fuente de financiamiento (solo lectura). -->
                     <td class="eg-td" [style.minWidth.px]="90">{{ fila.fuenteCodigo }}</td>
@@ -148,6 +176,7 @@
                       placeholder="Tipo de modificación"
                       [options]="tipoOptions"
                       [value]="tipoDeFila(f)"
+                      [disabled]="!creadorEditable"
                       (valueChange)="onTipoChange(f, $event)"
                     />
                   </div>
@@ -164,7 +193,7 @@
                       class="block w-full"
                       type="text"
                       placeholder="0.00"
-                      [disabled]="!ajusteHabilitado(f)"
+                      [disabled]="!ajusteHabilitado(f) || !creadorEditable"
                       [value]="ajusteTexto(f, i)"
                       (valueChange)="onAjusteChange(f, i, $event)"
                       (focusout)="onAjusteBlur(f, i)"
@@ -175,27 +204,73 @@
                 @for (anio of anios; track anio; let i = $index) {
                   <td class="eg-td eg-num" [style.minWidth.px]="120">{{ montoAjustadoTexto(f, i) }}</td>
                 }
-                <!-- Acciones de la fila: check confirma y calcula; X limpia -->
+                @if (mostrarEvaluacion) {
+                  <!-- Ajuste de la evaluación: lo registra el evaluador sobre las filas que el creador confirmó -->
+                  @for (anio of anios; track anio; let i = $index) {
+                    <td
+                      class="eg-td"
+                      [class.eg-ajuste--pos]="signoAjusteEval(f, i) === 'eg-ajuste--pos'"
+                      [class.eg-ajuste--neg]="signoAjusteEval(f, i) === 'eg-ajuste--neg'"
+                      [style.minWidth.px]="120"
+                    >
+                      <siaf-input
+                        class="block w-full"
+                        type="text"
+                        placeholder="0.00"
+                        [disabled]="!ajusteEvalHabilitado(f)"
+                        [value]="ajusteEvalTexto(f, i)"
+                        (valueChange)="onAjusteEvalChange(f, i, $event)"
+                        (focusout)="onAjusteEvalBlur(f, i)"
+                      />
+                    </td>
+                  }
+                  <!-- Monto ajustado de la evaluación: vacío hasta confirmar la evaluación de la fila -->
+                  @for (anio of anios; track anio; let i = $index) {
+                    <td class="eg-td eg-num" [style.minWidth.px]="120">{{ montoAjustadoEvalTexto(f, i) }}</td>
+                  }
+                }
+                <!-- Acciones de la fila: en modo creador confirma/limpia el ajuste; en modo evaluador, la evaluación -->
                 <td class="eg-td" [style.minWidth.px]="88">
                   <div class="flex items-center justify-center gap-siaf-xxs">
-                    <siaf-button
-                      variant="text"
-                      size="sm"
-                      [iconOnly]="true"
-                      icon="check"
-                      ariaLabel="Confirmar fila"
-                      [disabled]="!puedeConfirmar(f)"
-                      (click)="onConfirmar(f)"
-                    />
-                    <siaf-button
-                      variant="text"
-                      size="sm"
-                      [iconOnly]="true"
-                      icon="close"
-                      ariaLabel="Quitar fila"
-                      [disabled]="!puedeQuitar(f)"
-                      (click)="onQuitar(f)"
-                    />
+                    @if (creadorEditable) {
+                      <siaf-button
+                        variant="text"
+                        size="sm"
+                        [iconOnly]="true"
+                        icon="check"
+                        ariaLabel="Confirmar fila"
+                        [disabled]="!puedeConfirmar(f)"
+                        (click)="onConfirmar(f)"
+                      />
+                      <siaf-button
+                        variant="text"
+                        size="sm"
+                        [iconOnly]="true"
+                        icon="close"
+                        ariaLabel="Quitar fila"
+                        [disabled]="!puedeQuitar(f)"
+                        (click)="onQuitar(f)"
+                      />
+                    } @else if (mostrarEvaluacion && evaluacionEditable) {
+                      <siaf-button
+                        variant="text"
+                        size="sm"
+                        [iconOnly]="true"
+                        icon="check"
+                        ariaLabel="Confirmar evaluación de la fila"
+                        [disabled]="!puedeConfirmarEval(f)"
+                        (click)="onConfirmarEval(f)"
+                      />
+                      <siaf-button
+                        variant="text"
+                        size="sm"
+                        [iconOnly]="true"
+                        icon="close"
+                        ariaLabel="Quitar evaluación de la fila"
+                        [disabled]="!puedeConfirmarEval(f)"
+                        (click)="onQuitarEval(f)"
+                      />
+                    }
                   </div>
                 </td>
               </tr>
@@ -214,6 +289,14 @@
               @for (anio of anios; track anio; let i = $index) {
                 <td class="eg-td eg-td--total eg-num" [style.minWidth.px]="120">{{ totalesMontoAjustado()[i] }}</td>
               }
+              @if (mostrarEvaluacion) {
+                @for (anio of anios; track anio; let i = $index) {
+                  <td class="eg-td eg-td--total eg-num" [style.minWidth.px]="120">{{ totalesAjusteEval()[i] }}</td>
+                }
+                @for (anio of anios; track anio; let i = $index) {
+                  <td class="eg-td eg-td--total eg-num" [style.minWidth.px]="120">{{ totalesMontoAjustadoEval()[i] }}</td>
+                }
+              }
               <td class="eg-td eg-td--total" [style.minWidth.px]="88"></td>
             </tr>
           </tbody>
@@ -221,8 +304,10 @@
         </div>
       </div>
 
-      <!-- Agregar variable: suma una fila al final con Fuente/Categoría/Genérica como selects -->
-      <siaf-button class="self-start" variant="text" size="md" icon="add" (click)="agregarVariable()">Agregar Variable</siaf-button>
+      <!-- Agregar variable: suma una fila al final con Fuente/Categoría/Genérica como selects (solo el creador) -->
+      @if (creadorEditable) {
+        <siaf-button class="self-start" variant="text" size="md" icon="add" (click)="agregarVariable()">Agregar Variable</siaf-button>
+      }
 
       <!-- Paginación -->
       <siaf-pagination
@@ -234,4 +319,25 @@
       />
     </div>
   </div>
+
+  <!-- Menú ⋮ del grupo «Ajuste de la evaluación» (overlay fijo: el scroll horizontal de la tabla no lo recorta) -->
+  @if (menuEval(); as m) {
+    <button
+      type="button"
+      class="fixed inset-0 z-40 cursor-default bg-transparent"
+      aria-hidden="true"
+      tabindex="-1"
+      (click)="menuEval.set(null)"
+    ></button>
+    <div class="fixed z-50" [style.left.px]="m.left" [style.top.px]="m.top">
+      <siaf-menu
+        leading="icon"
+        density="compact"
+        ariaLabel="Opciones del ajuste de la evaluación"
+        [items]="opcionesEval"
+        (selected)="onOpcionEval($event)"
+        (closed)="menuEval.set(null)"
+      />
+    </div>
+  }
 </section>
