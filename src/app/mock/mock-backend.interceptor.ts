@@ -323,6 +323,18 @@ const guardarEvaluacion: Manejador = ({ req, datos, params, sesion }) => {
   return ok(s);
 };
 
+const guardarAceptacion: Manejador = ({ req, datos, params, sesion }) => {
+  const s = buscarSolicitud(datos, params[0]);
+  if (!s) return error(404, 'La solicitud no existe.');
+  if (!sesion || rolOperativo(sesion.perfil) !== 'APROBADOR') return error(403, 'Solo el aprobador puede registrar la aceptación.');
+  if (s.estado !== 'VALIDADO') return error(409, 'Solo se acepta una solicitud validada.');
+  const dto = (req.body ?? {}) as { estructura?: EstructuraModificacion | null };
+  if (dto.estructura !== undefined) s.detalleModificacion = dto.estructura;
+  s.updatedAt = new Date().toISOString();
+  guardarDatos(datos);
+  return ok(s);
+};
+
 const guardarCuentaBancaria: Manejador = ({ req, datos, params }) => {
   const s = buscarSolicitud(datos, params[0]);
   if (!s) return error(404, 'La solicitud no existe.');
@@ -484,6 +496,7 @@ const RUTAS: [string, RegExp, Manejador][] = [
   ['DELETE', /^\/solicitudes\/([^/]+)\/sustentos\/([^/]+)$/, eliminarSustento],
   ['GET', /^\/solicitudes\/([^/]+)$/, detalleSolicitud],
   ['PATCH', /^\/solicitudes\/([^/]+)\/evaluacion$/, guardarEvaluacion],
+  ['PATCH', /^\/solicitudes\/([^/]+)\/aceptacion$/, guardarAceptacion],
   ['PATCH', /^\/solicitudes\/([^/]+)$/, actualizarSolicitud],
   ['GET', /^\/cuentas-bancarias$/, registrosCuentas],
 ];

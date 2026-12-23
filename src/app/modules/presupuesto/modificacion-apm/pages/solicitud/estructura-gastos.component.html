@@ -74,6 +74,26 @@
                 </th>
                 <th colspan="3" class="eg-th eg-th--group">Monto ajustado de la evaluación</th>
               }
+              @if (mostrarAceptacion) {
+                <th colspan="3" class="eg-th eg-th--group">
+                  @if (aceptacionEditable) {
+                    <span class="inline-flex items-center justify-center gap-siaf-xxs">
+                      Ajuste de la aceptación
+                      <siaf-button
+                        variant="text"
+                        size="sm"
+                        icon="more_vert"
+                        [iconOnly]="true"
+                        ariaLabel="Opciones del ajuste de la aceptación"
+                        (click)="abrirMenuAcept($event)"
+                      />
+                    </span>
+                  } @else {
+                    Ajuste de la aceptación
+                  }
+                </th>
+                <th colspan="3" class="eg-th eg-th--group">Monto ajustado de la aceptación</th>
+              }
               <th rowspan="2" class="eg-th" [style.minWidth.px]="88"><span class="sr-only">Acciones</span></th>
             </tr>
             <!-- Fila 2: columnas por año -->
@@ -103,6 +123,14 @@
                 <th class="eg-th eg-th--year" [style.minWidth.px]="120">{{ anio }}</th>
               }
               @if (mostrarEvaluacion) {
+                @for (anio of anios; track anio) {
+                  <th class="eg-th eg-th--year" [style.minWidth.px]="120">{{ anio }}</th>
+                }
+                @for (anio of anios; track anio) {
+                  <th class="eg-th eg-th--year" [style.minWidth.px]="120">{{ anio }}</th>
+                }
+              }
+              @if (mostrarAceptacion) {
                 @for (anio of anios; track anio) {
                   <th class="eg-th eg-th--year" [style.minWidth.px]="120">{{ anio }}</th>
                 }
@@ -229,6 +257,31 @@
                     <td class="eg-td eg-num" [style.minWidth.px]="120">{{ montoAjustadoEvalTexto(f, i) }}</td>
                   }
                 }
+                @if (mostrarAceptacion) {
+                  <!-- Ajuste de la aceptación: lo registra el aprobador sobre las filas que el creador confirmó -->
+                  @for (anio of anios; track anio; let i = $index) {
+                    <td
+                      class="eg-td"
+                      [class.eg-ajuste--pos]="signoAjusteAcept(f, i) === 'eg-ajuste--pos'"
+                      [class.eg-ajuste--neg]="signoAjusteAcept(f, i) === 'eg-ajuste--neg'"
+                      [style.minWidth.px]="120"
+                    >
+                      <siaf-input
+                        class="block w-full"
+                        type="text"
+                        placeholder="0.00"
+                        [disabled]="!ajusteAceptHabilitado(f)"
+                        [value]="ajusteAceptTexto(f, i)"
+                        (valueChange)="onAjusteAceptChange(f, i, $event)"
+                        (focusout)="onAjusteAceptBlur(f, i)"
+                      />
+                    </td>
+                  }
+                  <!-- Monto ajustado de la aceptación: vacío hasta confirmar la aceptación de la fila -->
+                  @for (anio of anios; track anio; let i = $index) {
+                    <td class="eg-td eg-num" [style.minWidth.px]="120">{{ montoAjustadoAceptTexto(f, i) }}</td>
+                  }
+                }
                 <!-- Acciones de la fila: en modo creador confirma/limpia el ajuste; en modo evaluador, la evaluación -->
                 <td class="eg-td" [style.minWidth.px]="88">
                   <div class="flex items-center justify-center gap-siaf-xxs">
@@ -270,6 +323,25 @@
                         [disabled]="!puedeConfirmarEval(f)"
                         (click)="onQuitarEval(f)"
                       />
+                    } @else if (mostrarAceptacion && aceptacionEditable) {
+                      <siaf-button
+                        variant="text"
+                        size="sm"
+                        [iconOnly]="true"
+                        icon="check"
+                        ariaLabel="Confirmar aceptación de la fila"
+                        [disabled]="!puedeConfirmarAcept(f)"
+                        (click)="onConfirmarAcept(f)"
+                      />
+                      <siaf-button
+                        variant="text"
+                        size="sm"
+                        [iconOnly]="true"
+                        icon="close"
+                        ariaLabel="Quitar aceptación de la fila"
+                        [disabled]="!puedeConfirmarAcept(f)"
+                        (click)="onQuitarAcept(f)"
+                      />
                     }
                   </div>
                 </td>
@@ -295,6 +367,14 @@
                 }
                 @for (anio of anios; track anio; let i = $index) {
                   <td class="eg-td eg-td--total eg-num" [style.minWidth.px]="120">{{ totalesMontoAjustadoEval()[i] }}</td>
+                }
+              }
+              @if (mostrarAceptacion) {
+                @for (anio of anios; track anio; let i = $index) {
+                  <td class="eg-td eg-td--total eg-num" [style.minWidth.px]="120">{{ totalesAjusteAcept()[i] }}</td>
+                }
+                @for (anio of anios; track anio; let i = $index) {
+                  <td class="eg-td eg-td--total eg-num" [style.minWidth.px]="120">{{ totalesMontoAjustadoAcept()[i] }}</td>
                 }
               }
               <td class="eg-td eg-td--total" [style.minWidth.px]="88"></td>
@@ -337,6 +417,27 @@
         [items]="opcionesEval"
         (selected)="onOpcionEval($event)"
         (closed)="menuEval.set(null)"
+      />
+    </div>
+  }
+
+  <!-- Menú ⋮ del grupo «Ajuste de la aceptación» (overlay fijo: el scroll horizontal de la tabla no lo recorta) -->
+  @if (menuAcept(); as m) {
+    <button
+      type="button"
+      class="fixed inset-0 z-40 cursor-default bg-transparent"
+      aria-hidden="true"
+      tabindex="-1"
+      (click)="menuAcept.set(null)"
+    ></button>
+    <div class="fixed z-50" [style.left.px]="m.left" [style.top.px]="m.top">
+      <siaf-menu
+        leading="icon"
+        density="compact"
+        ariaLabel="Opciones del ajuste de la aceptación"
+        [items]="opcionesAcept"
+        (selected)="onOpcionAcept($event)"
+        (closed)="menuAcept.set(null)"
       />
     </div>
   }

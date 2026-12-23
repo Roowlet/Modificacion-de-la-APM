@@ -187,7 +187,7 @@ type DocumentsRecordsRoleMode = 'creator' | 'approver' | 'readOnly';
 
               <div class="relative shrink-0">
                 @if (effectiveConfig.createDocumentOptions.length) {
-                <siaf-button variant="accent" icon="add" (click)="toggleCreateDocumentPopover()">Crear documento</siaf-button>
+                <siaf-button variant="accent" icon="add" [disabled]="createDocumentPopoverOpen" (click)="toggleCreateDocumentPopover()">Crear documento</siaf-button>
 
                 @if (createDocumentPopoverOpen) {
                   <button class="fixed inset-0 z-20 cursor-default bg-transparent" type="button" data-capa-cierre tabindex="-1" aria-hidden="true" (mousedown)="$event.preventDefault()" (click)="closeCreateDocumentPopover()"></button>
@@ -461,17 +461,22 @@ export class DocumentsRecordsPageComponent implements OnChanges {
       };
     }
 
+    // Estados visibles del aprobador: la lista por defecto, salvo que el proceso
+    // la sobreescriba (p. ej. Modificación de la APM muestra «Validado» y oculta
+    // «Verificado», que todavía está en manos del evaluador).
+    const estadosAprobador = this.config.approverVisibleStatuses ?? ESTADOS_APROBADOR;
+
     return {
       ...this.config,
       // Sin botón crear
       createDocumentOptions: [],
       // Solo estados del APROBADOR
-      statusFilterOptions: ESTADOS_APROBADOR,
+      statusFilterOptions: estadosAprobador,
       // Acción principal: Aprobar
       accionPrincipal: 'aprobar',
       // Filtrar documentRows para no mostrar Elaborado/Eliminado
       documentRows: this.config.documentRows.filter(r =>
-        ESTADOS_APROBADOR.includes(String(r['status'] ?? ''))
+        estadosAprobador.includes(String(r['status'] ?? ''))
       ),
     };
   }

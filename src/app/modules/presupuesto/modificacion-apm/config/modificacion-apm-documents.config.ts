@@ -16,8 +16,8 @@ import { CREATE_DOCUMENT_OPTIONS, PROCESS_ID, PROCESS_ROUTE, REQUEST_ROUTE } fro
  */
 
 const documentColumns: DocumentsRecordsColumn[] = [
-  // Texto plano (no enlace): al hacer clic en el documento no se navega a la solicitud.
-  { key: 'document', label: 'Documento', visibility: 'visible', group: 'default', widthClass: 'w-[380px]' },
+  // Enlace: al hacer clic en el documento se navega a la solicitud (su `linkRoute`).
+  { key: 'document', label: 'Documento', visibility: 'visible', group: 'default', widthClass: 'w-[380px]', kind: 'document-link' },
   { key: 'number', label: 'Número', visibility: 'visible', group: 'default', widthClass: 'w-[280px]' },
   { key: 'actionType', label: 'Tipo de acción', visibility: 'visible', group: 'default', widthClass: 'w-[160px]' },
   { key: 'status', label: 'Estado', visibility: 'visible', group: 'default', widthClass: 'w-[150px]', kind: 'flow-status' },
@@ -73,6 +73,10 @@ export const MODIFICACION_APM_DOCUMENTS_CONFIG: DocumentsRecordsConfig = {
   recordHistoryDocumentLabel: NOMBRE_DOCUMENTO,
   recordHistoryKind: 'documento',
   statusFilterOptions: [ESTADO.ELABORADO, ESTADO.VERIFICADO, ESTADO.OBSERVADO, ESTADO.APROBADO, ESTADO.RECHAZADO],
+  // El aprobador acepta documentos VALIDADOS (ya evaluados): ve el «Validado» —que trae el trabajo del evaluador— y
+  // los ya respondidos, pero no el «Verificado», que aún está pendiente del evaluador. «Aceptado» es como este proceso
+  // etiqueta el documento aprobado.
+  approverVisibleStatuses: [ESTADO.VALIDADO, ESTADO.OBSERVADO, 'Aceptado', ESTADO.RECHAZADO],
   actionTypeFilterOptions: [TIPO_ACCION_LABEL],
   filterCampoOptions,
   filterValorOptions,

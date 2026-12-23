@@ -7,6 +7,7 @@ import {
   CuentaBancariaRegistro,
   NOMBRE_DOCUMENTO,
 } from '../modules/tesoreria/cuentas-bancarias/models/cuenta-bancaria.model';
+import { ESTRUCTURA_GASTOS_ANIOS, ESTRUCTURA_GASTOS_FILAS } from '../modules/presupuesto/modificacion-apm/models/estructura-gastos.model';
 import { USUARIOS_DEMO, UsuarioDemo } from './usuarios-demo';
 
 /**
@@ -15,7 +16,7 @@ import { USUARIOS_DEMO, UsuarioDemo } from './usuarios-demo';
  */
 
 const CLAVE = 'taller-siaf-rp:datos';
-const VERSION = 7;
+const VERSION = 8;
 
 export interface NotificacionMock extends NotificacionResponse {
   /** Destinatario: un usuario puntual o, si no hay, todos los perfiles con este rol. */
@@ -124,6 +125,7 @@ export function filaHistorial(
 
 const ROL_CREADOR = { codigo: 'CREADOR', nombre: 'Creador' };
 const ROL_APROBADOR = { codigo: 'APROBADOR', nombre: 'Aprobador' };
+const ROL_EVALUADOR = { codigo: 'EVALUADOR', nombre: 'Evaluador' };
 
 interface Semilla {
   datos: CuentaBancariaDatos;
@@ -181,6 +183,7 @@ function crearDatosIniciales(): DatosTaller {
   };
   const ana = USUARIOS_DEMO[0];
   const luis = USUARIOS_DEMO[1];
+  const dennis = USUARIOS_DEMO[2];
 
   for (const semilla of SEMILLAS) {
     const id = nuevoId(datos, 'sol');
@@ -267,21 +270,61 @@ function crearDatosIniciales(): DatosTaller {
     datos.notificaciones.push(aviso(ultimaAprobada, 'DOCUMENTO_APROBADO', 'Solicitud aprobada', `La solicitud ${ultimaAprobada.numero} fue aprobada.`, true, { paraUsuarioId: ana.id }));
   }
 
-  // Proceso «Modificación de la APM»: documentos SRMA ya aprobados (no generan registro aparte).
-  sembrarModificacionApm(datos, ana, luis);
+  // Proceso «Modificación de la APM»: documentos SRMA en varios estados (incluye uno verificado para el evaluador y
+  // uno validado para el aprobador, además de los ya aprobados). No generan registro aparte.
+  sembrarModificacionApm(datos, ana, dennis, luis);
 
   return datos;
 }
 
-/** Documentos SRMA aprobados de la demo. Usan su propia numeración (PMA-SRMA) y no tocan el correlativo del SRCB. */
-function sembrarModificacionApm(datos: DatosTaller, ana: UsuarioDemo, luis: UsuarioDemo): void {
-  const semillas: { creada: string; justificacion: string }[] = [
-    { creada: '2023-05-14', justificacion: 'Modificación de metas físicas del programa presupuestal 0090.' },
-    { creada: '2023-12-15', justificacion: 'Ajuste de la asignación multianual por mayores recursos determinados.' },
-    { creada: '2024-01-20', justificacion: 'Reprogramación de la APM por transferencia de partidas entre categorías.' },
-    { creada: '2024-06-15', justificacion: 'Modificación de la APM por incorporación de saldos de balance.' },
-    { creada: '2025-08-31', justificacion: 'Ajuste de la APM del año 2 por variación de la proyección de ingresos.' },
-    { creada: '2025-09-24', justificacion: 'Modificación de la APM por creación de una nueva actividad presupuestal.' },
+/**
+ * Estructura de gastos sembrada para un documento SRMA. Parte de las filas del diseño y confirma las primeras cuatro
+ * (tipo + ajuste de la entidad). Con `conEvaluacion`, además trae el ajuste de la evaluación confirmado (como si el
+ * evaluador ya lo hubiera registrado), para que el aprobador vea esas columnas al abrir el documento validado.
+ * La aceptación arranca vacía: la completa el aprobador.
+ */
+function estructuraSrmaSembrada(conEvaluacion: boolean): { gastos: unknown[]; anexo: unknown[] } {
+  const ajustes = ['-77,000.00', '-6,000.00', '77,000.00', '-88,000.00'];
+  const tipos = [
+    '1. Redistribución en la misma fuente',
+    '2. Redistribución entre fuentes de financiamiento',
+    '1. Redistribución en la misma fuente',
+    '3. Reducción del techo',
+  ];
+  const gastos = ESTRUCTURA_GASTOS_FILAS.map((f, idx) => {
+    const confirmado = idx < ajustes.length;
+    const ajusteVal = confirmado ? ajustes[idx] : '';
+    return {
+      esNueva: false,
+      fuente: f.fuente,
+      categoria: f.categoria,
+      generica: f.generica,
+      asignacion: [...f.asignacion],
+      tipo: confirmado ? tipos[idx] : '',
+      ajuste: ESTRUCTURA_GASTOS_ANIOS.map(() => ajusteVal),
+      confirmado,
+      ajusteEval: ESTRUCTURA_GASTOS_ANIOS.map(() => (confirmado && conEvaluacion ? ajusteVal : '')),
+      confirmadoEval: confirmado && conEvaluacion,
+      ajusteAcept: ESTRUCTURA_GASTOS_ANIOS.map(() => ''),
+      confirmadoAcept: false,
+    };
+  });
+  return { gastos, anexo: [] };
+}
+
+/**
+ * Documentos SRMA de la demo en varios estados. Usan su propia numeración (PMA-SRMA) y no tocan el correlativo del SRCB.
+ * El flujo tiene evaluador entre el creador y el aprobador: los aprobados pasan por VALIDADO; se siembra además uno
+ * VERIFICADO (pendiente del evaluador) y uno VALIDADO (pendiente del aprobador), con su estructura cargada.
+ */
+function sembrarModificacionApm(datos: DatosTaller, ana: UsuarioDemo, dennis: UsuarioDemo, luis: UsuarioDemo): void {
+  const semillas: { creada: string; estado: 'VERIFICADO' | 'VALIDADO' | 'APROBADO'; justificacion: string }[] = [
+    { creada: '2023-05-14', estado: 'APROBADO', justificacion: 'Modificación de metas físicas del programa presupuestal 0090.' },
+    { creada: '2023-12-15', estado: 'APROBADO', justificacion: 'Ajuste de la asignación multianual por mayores recursos determinados.' },
+    { creada: '2024-01-20', estado: 'APROBADO', justificacion: 'Reprogramación de la APM por transferencia de partidas entre categorías.' },
+    { creada: '2024-06-15', estado: 'APROBADO', justificacion: 'Modificación de la APM por incorporación de saldos de balance.' },
+    { creada: '2025-08-31', estado: 'VERIFICADO', justificacion: 'Ajuste de la APM del año 2 por variación de la proyección de ingresos.' },
+    { creada: '2025-09-24', estado: 'VALIDADO', justificacion: 'Modificación de la APM por creación de una nueva actividad presupuestal.' },
   ];
 
   let correlativo = 0;
@@ -290,12 +333,18 @@ function sembrarModificacionApm(datos: DatosTaller, ana: UsuarioDemo, luis: Usua
     correlativo += 1;
     const creada = enFecha(semilla.creada, 9);
     const numero = numeroDocumento(correlativo, new Date(creada), prefijoDocumento('SRMA'));
+    // Flujo: el creador elabora y verifica; el evaluador valida; el aprobador acepta.
     const historial: HistorialItem[] = [
       filaHistorial(datos, null, 'NUEVO', creada, ana, ROL_CREADOR),
       filaHistorial(datos, 'NUEVO', 'ELABORADO', enFecha(semilla.creada, 9, 0), ana, ROL_CREADOR),
       filaHistorial(datos, 'ELABORADO', 'VERIFICADO', enFecha(semilla.creada, 10, 1), ana, ROL_CREADOR),
-      filaHistorial(datos, 'VERIFICADO', 'APROBADO', enFecha(semilla.creada, 11, 2), luis, ROL_APROBADOR),
     ];
+    if (semilla.estado === 'VALIDADO' || semilla.estado === 'APROBADO') {
+      historial.push(filaHistorial(datos, 'VERIFICADO', 'VALIDADO', enFecha(semilla.creada, 11, 2), dennis, ROL_EVALUADOR));
+    }
+    if (semilla.estado === 'APROBADO') {
+      historial.push(filaHistorial(datos, 'VALIDADO', 'APROBADO', enFecha(semilla.creada, 12, 3), luis, ROL_APROBADOR));
+    }
     const ultima = historial[historial.length - 1].createdAt;
 
     datos.solicitudes.push({
@@ -303,7 +352,7 @@ function sembrarModificacionApm(datos: DatosTaller, ana: UsuarioDemo, luis: Usua
       numero,
       catDocumento: TIPO_DOCUMENTO_SRMA,
       tipoAccion: 'modificacion',
-      estado: 'APROBADO',
+      estado: semilla.estado,
       asuntoMotivo: `[OFICINA GENERAL DE ADMINISTRACIÓN] ${semilla.justificacion}`,
       entidadCreadora: ENTIDAD_CREADORA,
       unidadCreadora: UNIDAD_CREADORA,
@@ -313,6 +362,8 @@ function sembrarModificacionApm(datos: DatosTaller, ana: UsuarioDemo, luis: Usua
       updatedAt: ultima,
       itemsCuenta: [],
       detalleCuentaBancaria: null,
+      // La evaluación ya está registrada en los documentos validados y aprobados; el verificado aún no la trae.
+      detalleModificacion: estructuraSrmaSembrada(semilla.estado !== 'VERIFICADO'),
       sustentos: [
         {
           id: nuevoId(datos, 'sus'),

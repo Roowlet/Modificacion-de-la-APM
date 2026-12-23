@@ -10072,6 +10072,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     "proyectaContenido": false,
     "entradas": [
       {
+        "nombre": "acceptOpen",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": null
+      },
+      {
         "nombre": "approveOpen",
         "tipo": "boolean",
         "porDefecto": "false",
@@ -10206,6 +10213,11 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
       }
     ],
     "eventos": [
+      {
+        "nombre": "acceptConfirmed",
+        "tipo": "void",
+        "descripcion": null
+      },
       {
         "nombre": "approvalClosed",
         "tipo": "void",
@@ -11813,6 +11825,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     "proyectaContenido": true,
     "entradas": [
       {
+        "nombre": "approveDisabled",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": "Deshabilita «Aprobar»/«Aceptar» (aprobador) hasta completar la aceptación de la grilla y el detalle/sustento."
+      },
+      {
         "nombre": "approveLabel",
         "tipo": "string",
         "porDefecto": "'Aprobar'",
@@ -11846,6 +11865,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "porDefecto": "'Heading name'",
         "requerida": false,
         "descripcion": null
+      },
+      {
+        "nombre": "hideReject",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": "Oculta «Rechazar» aunque la matriz rol/estado lo muestre (p. ej. el aprobador de la modificación de la APM, que solo observa o acepta)."
       },
       {
         "nombre": "loading",
@@ -12270,6 +12296,20 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
     "proyectaContenido": true,
     "entradas": [
       {
+        "nombre": "approveDisabled",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": "Deshabilita «Aprobar»/«Aceptar» hasta completar la aceptación de la grilla y el detalle/sustento."
+      },
+      {
+        "nombre": "approveLabel",
+        "tipo": "string",
+        "porDefecto": "'Aprobar'",
+        "requerida": false,
+        "descripcion": "Etiqueta del botón de aprobación (p. ej. «Aceptar» para la modificación de la APM)."
+      },
+      {
         "nombre": "breadcrumbs",
         "tipo": "BreadcrumbItem[]",
         "porDefecto": "[]",
@@ -12296,6 +12336,13 @@ export const MANIFIESTO_UI_KIT: readonly FichaComponente[] = [
         "porDefecto": "''",
         "requerida": false,
         "descripcion": null
+      },
+      {
+        "nombre": "hideReject",
+        "tipo": "boolean",
+        "porDefecto": "false",
+        "requerida": false,
+        "descripcion": "Oculta «Rechazar» en el header (el aprobador de la modificación de la APM solo observa o acepta)."
       },
       {
         "nombre": "loading",

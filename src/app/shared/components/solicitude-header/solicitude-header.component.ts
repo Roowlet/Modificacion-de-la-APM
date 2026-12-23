@@ -434,7 +434,7 @@ const MOBILE_PRIMARY_ACTION_CLASS =
             <siaf-button [variant]="resolvedEditVariant" size="md" icon="edit" (click)="edited.emit()">{{ editLabel }}</siaf-button>
           }
           @if (resolvedShowApprove) {
-            <siaf-button size="md" icon="inventory" (click)="approved.emit()">{{ approveLabel }}</siaf-button>
+            <siaf-button size="md" icon="inventory" [disabled]="approveDisabled" (click)="approved.emit()">{{ approveLabel }}</siaf-button>
           }
           @if (resolvedShowValidate) {
             <siaf-button size="md" icon="assignment" [disabled]="validateDisabled" (click)="validated.emit()">{{ validateLabel }}</siaf-button>
@@ -500,6 +500,8 @@ export class SolicitudeHeaderComponent {
   @Input() verifyDisabled = false;
   /** Deshabilita «Validar» (evaluador) hasta completar la evaluación de la grilla y el detalle/sustento. */
   @Input() validateDisabled = false;
+  /** Deshabilita «Aprobar»/«Aceptar» (aprobador) hasta completar la aceptación de la grilla y el detalle/sustento. */
+  @Input() approveDisabled = false;
   @Input() showDelete = false;
   @Input() showEdit = false;
   @Input() showVerify = true;
@@ -509,6 +511,8 @@ export class SolicitudeHeaderComponent {
   @Input() approveLabel = 'Aprobar';
   @Input() observeLabel = 'Observar';
   @Input() rejectLabel = 'Rechazar';
+  /** Oculta «Rechazar» aunque la matriz rol/estado lo muestre (p. ej. el aprobador de la modificación de la APM, que solo observa o acepta). */
+  @Input() hideReject = false;
   @Input() validateLabel = 'Validar';
 
   @Output() returned = new EventEmitter<void>();
@@ -581,6 +585,7 @@ export class SolicitudeHeaderComponent {
   }
 
   get resolvedShowReject(): boolean {
+    if (this.hideReject) return false;
     return this.roleStateConfig?.showReject ?? false;
   }
 
@@ -615,7 +620,7 @@ export class SolicitudeHeaderComponent {
     add(this.resolvedShowObserve, this.observeLabel, 'assignment_late', 'secondary', false, this.observed);
     add(this.resolvedShowDelete, this.deleteLabel, 'delete', 'secondary', this.resolvedDeleteDisabled, this.deleted);
     add(this.resolvedShowEdit, this.editLabel, 'edit', this.resolvedEditVariant, false, this.edited);
-    add(this.resolvedShowApprove, this.approveLabel, 'inventory', 'accent', false, this.approved);
+    add(this.resolvedShowApprove, this.approveLabel, 'inventory', 'accent', this.approveDisabled, this.approved);
     add(this.resolvedShowValidate, this.validateLabel, 'assignment', 'accent', this.validateDisabled, this.validated);
     add(this.resolvedShowVerify, this.verifyLabel, 'task_alt', 'accent', this.verifyDisabled, this.verified);
     return actions;

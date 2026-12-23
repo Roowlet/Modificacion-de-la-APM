@@ -708,6 +708,11 @@ export class SolicitudesApiService {
   guardarEvaluacion(id: string, estructura: EstructuraModificacion | null): Observable<SolicitudResponse> {
     return this.http.patch<SolicitudResponse>(`${this.base}/solicitudes/${id}/evaluacion`, { estructura });
   }
+
+  /** PATCH /solicitudes/:id/aceptacion — el aprobador graba su estructura de aceptación (documento VALIDADO). */
+  guardarAceptacion(id: string, estructura: EstructuraModificacion | null): Observable<SolicitudResponse> {
+    return this.http.patch<SolicitudResponse>(`${this.base}/solicitudes/${id}/aceptacion`, { estructura });
+  }
 }
 
 /** Búsqueda y paginación de bandeja, resueltas por el backend. */

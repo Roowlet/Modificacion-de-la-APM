@@ -28,6 +28,7 @@ export type ModalVariant =
   | "verify-multiple"
   | "validate"
   | "approve"
+  | "accept"
   | "approve-multiple"
   | "cancel"
   | "settings"
@@ -109,6 +110,17 @@ const MODAL_PRESETS: Record<Exclude<ModalVariant, "custom">, ModalPreset> = {
     icon: "approval",
     illustration: "assets/figma/modals/approve.svg",
     confirmLabel: "Aceptar",
+  },
+  // Aceptación del aprobador en la modificación de la APM: pide el comentario de
+  // determinación de la aceptación (máx. 200) antes de pasar el documento a aprobado.
+  accept: {
+    title: "¿Aceptar solicitud?",
+    description: "La solicitud será aceptada.",
+    icon: "task_alt",
+    illustration: "assets/figma/modals/approve.svg",
+    confirmLabel: "Aceptar",
+    requiresReason: true,
+    confirmDisabled: true,
   },
   "approve-multiple": {
     title: "¿Aprobar múltiples solicitudes?",

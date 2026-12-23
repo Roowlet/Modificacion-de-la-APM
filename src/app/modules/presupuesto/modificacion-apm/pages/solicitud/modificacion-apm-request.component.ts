@@ -110,6 +110,10 @@ export class ModificacionApmRequestComponent implements OnInit {
   readonly mostrarEvaluacion = computed(() => this.headerRole() !== 'creator');
   /** El evaluador registra su evaluación solo mientras el documento está verificado. */
   readonly evaluacionEditable = computed(() => this.headerRole() === 'evaluador' && this.estado() === 'VERIFICADO');
+  /** Las columnas de aceptación se muestran solo para el aprobador. */
+  readonly mostrarAceptacion = computed(() => this.headerRole() === 'approver');
+  /** El aprobador registra su aceptación solo mientras el documento está validado por el evaluador. */
+  readonly aceptacionEditable = computed(() => this.headerRole() === 'approver' && this.estado() === 'VALIDADO');
   readonly elaborado = computed(() => this.estado() !== 'NUEVO');
   readonly soloLectura = computed(() => this.elaborado() && !this.editando());
   /**
@@ -152,7 +156,7 @@ export class ModificacionApmRequestComponent implements OnInit {
   readonly camposEntidad = computed<SolicitudeInfoField[]>(() => [
     { label: 'Fecha', value: '' },
     { label: 'Ente rector', value: 'DIRECCIÓN GENERAL DE PRESUPUESTO PÚBLICO' },
-    { label: 'Entidad / Pliego', value: 'MINISTERIO DE VIVIENDA, CONTRUCCIÓN Y SANEAMIENTO' },
+    { label: 'Entidad / Pliego', value: 'MINISTERIO DE VIVIENDA, CONSTRUCCIÓN Y SANEAMIENTO' },
   ]);
 
   // ── Formulario (campos básicos) ───────────────────────────────────
@@ -171,6 +175,8 @@ export class ModificacionApmRequestComponent implements OnInit {
   readonly gridCalculado = signal(false);
   /** `true` cuando el evaluador completó la evaluación de las filas evaluables de la grilla. */
   readonly gridEvaluado = signal(false);
+  /** `true` cuando el aprobador completó la aceptación de las filas aceptables de la grilla. */
+  readonly gridAceptado = signal(false);
 
   /** Referencia a la grilla para tomar su instantánea al grabar. */
   @ViewChild(EstructuraGastosComponent) private grid?: EstructuraGastosComponent;
@@ -188,6 +194,12 @@ export class ModificacionApmRequestComponent implements OnInit {
   // y el documento ya trae el detalle de modificación y el documento de sustento (obligatorios del creador).
   readonly validacionLista = computed(() =>
     this.gridEvaluado() && cumpleMinimoTextoLibre(this.justificacion()) && !!this.sustento(),
+  );
+
+  // «Aceptar» (aprobador) se habilita cuando completó el ajuste de la aceptación de las filas habilitadas de la grilla
+  // y el documento ya trae el detalle de modificación y el documento de sustento (obligatorios del creador).
+  readonly aceptacionLista = computed(() =>
+    this.gridAceptado() && cumpleMinimoTextoLibre(this.justificacion()) && !!this.sustento(),
   );
 
   // ── Historial y trazabilidad (del historial de estados) ───────────
@@ -230,6 +242,7 @@ export class ModificacionApmRequestComponent implements OnInit {
   readonly modalVerificar = signal(false);
   readonly modalEliminar = signal(false);
   readonly modalAprobar = signal(false);
+  readonly modalAceptar = signal(false);
   readonly modalValidar = signal(false);
   readonly modalObservar = signal(false);
   readonly modalRechazar = signal(false);
@@ -325,12 +338,14 @@ export class ModificacionApmRequestComponent implements OnInit {
   }
 
   abrirAprobar(): void { this.comentario.set(''); this.modalAprobar.set(true); }
+  abrirAceptar(): void { this.comentario.set(''); this.modalAceptar.set(true); }
   abrirValidar(): void { this.comentario.set(''); this.modalValidar.set(true); }
   abrirObservar(): void { this.comentario.set(''); this.modalObservar.set(true); }
   abrirRechazar(): void { this.comentario.set(''); this.motivoRechazo.set(''); this.modalRechazar.set(true); }
 
   cerrarModalesAprobador(): void {
     this.modalAprobar.set(false);
+    this.modalAceptar.set(false);
     this.modalValidar.set(false);
     this.modalObservar.set(false);
     this.modalRechazar.set(false);
@@ -349,6 +364,17 @@ export class ModificacionApmRequestComponent implements OnInit {
     this.accion(
       (id) => this.solicitudesApi.guardarEvaluacion(id, estructura).pipe(switchMap(() => this.solicitudesFacade.validar(id, comentario))),
       'modification-validated',
+    );
+  }
+
+  onConfirmarAceptar(): void {
+    this.modalAceptar.set(false);
+    // El aprobador graba primero su estructura de aceptación y luego acepta el documento con su comentario de determinación.
+    const estructura = this.grid?.snapshot() ?? null;
+    const comentario = this.comentario();
+    this.accion(
+      (id) => this.solicitudesApi.guardarAceptacion(id, estructura).pipe(switchMap(() => this.solicitudesFacade.aprobar(id, comentario))),
+      'modification-approved',
     );
   }
 

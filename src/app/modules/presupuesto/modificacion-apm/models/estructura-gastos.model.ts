@@ -107,7 +107,7 @@ export interface ItemConCodigo {
 
 /** Entidades / pliegos del Anexo: al elegir una, se rellenan su código institucional y su unidad ejecutora. */
 export const ENTIDADES_PLIEGO: EntidadPliego[] = [
-  { codigo: '001', nombre: 'Ministerio de Vivienda, Contrucción y Saneamiento', unidadEjecutora: 'Ministerio de Vivienda, Contrucción y Saneamiento - Administración General' },
+  { codigo: '001', nombre: 'Ministerio de Vivienda, Construcción y Saneamiento', unidadEjecutora: 'Ministerio de Vivienda, Construcción y Saneamiento - Administración General' },
   { codigo: '002', nombre: 'Ministerio de Economía y Finanzas', unidadEjecutora: 'Ministerio de Economía y Finanzas - Administración General' },
   { codigo: '003', nombre: 'Ministerio de Educación', unidadEjecutora: 'Ministerio de Educación - Administración General' },
 ];
@@ -135,11 +135,11 @@ export const OBJETOS_GASTO_COD: ItemConCodigo[] = [
 
 /** Filas de ejemplo del diseño (Anexo 1). Los textos van tal cual; la grilla los muestra en mayúscula. */
 export const ESTRUCTURA_ANEXO_FILAS: EstructuraAnexoFila[] = [
-  { codigoInst: '001', entidad: 'Ministerio de Vivienda, Contrucción y Saneamiento', unidadEjecutora: 'Ministerio de Vivienda, Contrucción y Saneamiento - Administración General', fuenteCodigo: '1', fuente: 'Recursos ordinarios', categoria: 'Gastos corrientes', objetoCodigo: '01.09', objeto: 'Gastos variables y ocasionales', asignacion: [880_200, 880_200, 880_200] },
-  { codigoInst: '001', entidad: 'Ministerio de Vivienda, Contrucción y Saneamiento', unidadEjecutora: 'Ministerio de Vivienda, Contrucción y Saneamiento - Administración General', fuenteCodigo: '1', fuente: 'Recursos ordinarios', categoria: 'Gastos corrientes', objetoCodigo: '01.01', objeto: 'Personal administrativo', asignacion: [4_610_888, 4_257_982, 4_251_982] },
-  { codigoInst: '001', entidad: 'Ministerio de Vivienda, Contrucción y Saneamiento', unidadEjecutora: 'Ministerio de Vivienda, Contrucción y Saneamiento - Administración General', fuenteCodigo: '1', fuente: 'Recursos ordinarios', categoria: 'Gastos corrientes', objetoCodigo: '02.03', objeto: 'Bienes y servicios', asignacion: [1_250_000, 1_250_000, 1_250_000] },
-  { codigoInst: '001', entidad: 'Ministerio de Vivienda, Contrucción y Saneamiento', unidadEjecutora: 'Ministerio de Vivienda, Contrucción y Saneamiento - Administración General', fuenteCodigo: '2', fuente: 'Recursos directamente recaudados', categoria: 'Gastos corrientes', objetoCodigo: '03.05', objeto: 'Otros gastos', asignacion: [320_500, 318_500, 319_500] },
-  { codigoInst: '001', entidad: 'Ministerio de Vivienda, Contrucción y Saneamiento', unidadEjecutora: 'Ministerio de Vivienda, Contrucción y Saneamiento - Administración General', fuenteCodigo: '2', fuente: 'Recursos directamente recaudados', categoria: 'Gastos de capital', objetoCodigo: '06.02', objeto: 'Adquisición de activos no financieros', asignacion: [2_100_000, 2_100_000, 2_100_000] },
+  { codigoInst: '001', entidad: 'Ministerio de Vivienda, Construcción y Saneamiento', unidadEjecutora: 'Ministerio de Vivienda, Construcción y Saneamiento - Administración General', fuenteCodigo: '1', fuente: 'Recursos ordinarios', categoria: 'Gastos corrientes', objetoCodigo: '01.09', objeto: 'Gastos variables y ocasionales', asignacion: [880_200, 880_200, 880_200] },
+  { codigoInst: '001', entidad: 'Ministerio de Vivienda, Construcción y Saneamiento', unidadEjecutora: 'Ministerio de Vivienda, Construcción y Saneamiento - Administración General', fuenteCodigo: '1', fuente: 'Recursos ordinarios', categoria: 'Gastos corrientes', objetoCodigo: '01.01', objeto: 'Personal administrativo', asignacion: [4_610_888, 4_257_982, 4_251_982] },
+  { codigoInst: '001', entidad: 'Ministerio de Vivienda, Construcción y Saneamiento', unidadEjecutora: 'Ministerio de Vivienda, Construcción y Saneamiento - Administración General', fuenteCodigo: '1', fuente: 'Recursos ordinarios', categoria: 'Gastos corrientes', objetoCodigo: '02.03', objeto: 'Bienes y servicios', asignacion: [1_250_000, 1_250_000, 1_250_000] },
+  { codigoInst: '001', entidad: 'Ministerio de Vivienda, Construcción y Saneamiento', unidadEjecutora: 'Ministerio de Vivienda, Construcción y Saneamiento - Administración General', fuenteCodigo: '2', fuente: 'Recursos directamente recaudados', categoria: 'Gastos corrientes', objetoCodigo: '03.05', objeto: 'Otros gastos', asignacion: [320_500, 318_500, 319_500] },
+  { codigoInst: '001', entidad: 'Ministerio de Vivienda, Construcción y Saneamiento', unidadEjecutora: 'Ministerio de Vivienda, Construcción y Saneamiento - Administración General', fuenteCodigo: '2', fuente: 'Recursos directamente recaudados', categoria: 'Gastos de capital', objetoCodigo: '06.02', objeto: 'Adquisición de activos no financieros', asignacion: [2_100_000, 2_100_000, 2_100_000] },
 ];
 
 /** Filas de ejemplo del diseño (Gastos). */

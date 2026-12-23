@@ -54,6 +54,10 @@ export interface FilaGrilla {
   ajusteEval: string[];
   /** `true` tras confirmar la fila de evaluación: recién ahí se muestra su «Monto ajustado». */
   confirmadoEval: boolean;
+  /** Ajuste de la aceptación por año (lo registra el aprobador sobre lo verificado y evaluado). */
+  ajusteAcept: string[];
+  /** `true` tras confirmar la fila de aceptación: recién ahí se muestra su «Monto ajustado de la aceptación». */
+  confirmadoAcept: boolean;
 }
 
 /** Instantánea serializable de la grilla (ambos datasets) para persistir y restaurar la estructura grabada. */
@@ -67,7 +71,17 @@ function clonarFila(f: FilaGrilla): FilaGrilla {
   const anios = f.asignacion.length;
   // Datos grabados antes de la evaluación no traen `ajusteEval`/`confirmadoEval`: se normalizan a vacío.
   const ajusteEval = Array.from({ length: anios }, (_, i) => f.ajusteEval?.[i] ?? '');
-  return { ...f, asignacion: [...f.asignacion], ajuste: [...f.ajuste], ajusteEval, confirmadoEval: f.confirmadoEval ?? false };
+  // Datos grabados antes de la aceptación no traen `ajusteAcept`/`confirmadoAcept`: se normalizan a vacío.
+  const ajusteAcept = Array.from({ length: anios }, (_, i) => f.ajusteAcept?.[i] ?? '');
+  return {
+    ...f,
+    asignacion: [...f.asignacion],
+    ajuste: [...f.ajuste],
+    ajusteEval,
+    confirmadoEval: f.confirmadoEval ?? false,
+    ajusteAcept,
+    confirmadoAcept: f.confirmadoAcept ?? false,
+  };
 }
 
 /**
@@ -241,7 +255,7 @@ export class EstructuraGastosComponent {
   readonly objetoAnexoOptions: TextFieldOption[] = OBJETOS_GASTO_COD.map((o) => ({ label: o.nombre, value: o.nombre }));
   /** Unidad ejecutora: por ahora una sola opción disponible (se elige, no se autocompleta). */
   readonly unidadEjecutoraOptions: TextFieldOption[] = [
-    { label: 'Ministerio de Vivienda, Contrucción y Saneamiento - Administración General', value: 'Ministerio de Vivienda, Contrucción y Saneamiento - Administración General' },
+    { label: 'Ministerio de Vivienda, Construcción y Saneamiento - Administración General', value: 'Ministerio de Vivienda, Construcción y Saneamiento - Administración General' },
   ];
 
   /** `true` si hay al menos una fila confirmada (tipo + monto calculado): habilita «Grabar» en la pantalla. */
@@ -257,16 +271,32 @@ export class EstructuraGastosComponent {
    */
   readonly evaluacionCompleta = computed(() => {
     const todas = [...this.filasGastos(), ...this.filasAnexo()];
-    const evaluables = todas.filter((f) => f.confirmado);
+    const evaluables = todas.filter((f) => f.confirmado || f.esNueva);
     return evaluables.length > 0 && evaluables.every((f) => f.confirmadoEval);
   });
   /** Avisa a la pantalla cuándo la evaluación está completa (para habilitar «Validar»). */
   readonly evaluado = output<boolean>();
 
+  /**
+   * `true` cuando la aceptación está completa: hay filas aceptables (las que el creador confirmó) y todas tienen su
+   * ajuste de la aceptación confirmado. Habilita «Aceptar» en la pantalla del aprobador.
+   */
+  readonly aceptacionCompleta = computed(() => {
+    const todas = [...this.filasGastos(), ...this.filasAnexo()];
+    const aceptables = todas.filter((f) => f.confirmado || f.esNueva);
+    return aceptables.length > 0 && aceptables.every((f) => f.confirmadoAcept);
+  });
+  /** Avisa a la pantalla cuándo la aceptación está completa (para habilitar «Aceptar»). */
+  readonly aceptado = output<boolean>();
+
   /** Modo evaluador: agrega los grupos «Ajuste de la evaluación» y «Monto ajustado de la evaluación». */
   @Input() mostrarEvaluacion = false;
   /** Los campos de evaluación se pueden editar y confirmar (solo el evaluador, con el documento verificado). */
   @Input() evaluacionEditable = false;
+  /** Modo aprobador: agrega los grupos «Ajuste de la aceptación» y «Monto ajustado de la aceptación». */
+  @Input() mostrarAceptacion = false;
+  /** Los campos de aceptación se pueden editar y confirmar (solo el aprobador, con el documento validado). */
+  @Input() aceptacionEditable = false;
   /** Las columnas del creador (clasificación, tipo y ajuste de la entidad) se pueden editar. */
   @Input() creadorEditable = true;
 
@@ -275,6 +305,8 @@ export class EstructuraGastosComponent {
     effect(() => this.calculado.emit(this.hayFilaCalculada()));
     // Y del estado de la evaluación (para habilitar «Validar» del evaluador).
     effect(() => this.evaluado.emit(this.evaluacionCompleta()));
+    // Y del estado de la aceptación (para habilitar «Aceptar» del aprobador).
+    effect(() => this.aceptado.emit(this.aceptacionCompleta()));
   }
 
   /** Filas de Gastos: las del diseño más las que agregue el usuario. Cada una lleva su clasificación y su estado. */
@@ -290,6 +322,8 @@ export class EstructuraGastosComponent {
       confirmado: false,
       ajusteEval: this.anios.map(() => ''),
       confirmadoEval: false,
+      ajusteAcept: this.anios.map(() => ''),
+      confirmadoAcept: false,
     })),
   );
 
@@ -311,6 +345,8 @@ export class EstructuraGastosComponent {
       confirmado: false,
       ajusteEval: this.anios.map(() => ''),
       confirmadoEval: false,
+      ajusteAcept: this.anios.map(() => ''),
+      confirmadoAcept: false,
     })),
   );
 
@@ -379,9 +415,9 @@ export class EstructuraGastosComponent {
     return this.filas()[indice].tipo !== '';
   }
 
-  /** Texto a mostrar en el campo de ajuste de un año: lo escrito si está habilitado; si no, «S/ 0.00». */
+  /** Texto a mostrar en el campo de ajuste de un año: lo escrito si está habilitado; si no, «0.00». */
   ajusteTexto(indiceFila: number, indiceAnio: number): string {
-    return this.ajusteHabilitado(indiceFila) ? this.filas()[indiceFila].ajuste[indiceAnio] : 'S/ 0.00';
+    return this.ajusteHabilitado(indiceFila) ? this.filas()[indiceFila].ajuste[indiceAnio] : '0.00';
   }
 
   /** `true` si la fila está confirmada (check pulsado): recién ahí se muestra el monto ajustado. */
@@ -470,6 +506,8 @@ export class EstructuraGastosComponent {
       confirmado: false,
       ajusteEval: this.anios.map(() => ''),
       confirmadoEval: false,
+      ajusteAcept: this.anios.map(() => ''),
+      confirmadoAcept: false,
     };
     // En Anexo 1 la fila nueva también estrena los campos del clasificador institucional y los códigos.
     const fila: FilaGrilla = this.esAnexo()
@@ -529,6 +567,11 @@ export class EstructuraGastosComponent {
     return valor.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
+  /** Total de una columna de ajuste (sin «S/»); `null` se muestra vacío. */
+  private formatoAjusteTotal(valor: number | null): string {
+    return valor === null ? '' : this.formatoNumero(valor);
+  }
+
   /** Convierte el texto del ajuste a número (admite signo, comas y espacios). Vacío/no numérico → `null`. */
   private parseAjuste(texto: string): number | null {
     const limpio = texto.replace(/[\s,]/g, '').replace(/^S\/?/i, '');
@@ -555,7 +598,7 @@ export class EstructuraGastosComponent {
   readonly totalesAjuste = computed(() => {
     const estados = this.filas();
     return this.anios.map((_, i) =>
-      formatoMonto(totalColumna(estados.map((e) => this.parseAjuste(e.ajuste[i])))),
+      this.formatoAjusteTotal(totalColumna(estados.map((e) => this.parseAjuste(e.ajuste[i])))),
     );
   });
 
@@ -579,9 +622,13 @@ export class EstructuraGastosComponent {
     return this.creadorEditable && fila.esNueva;
   }
 
-  /** La fila admite evaluación cuando el creador la confirmó (tiene monto ajustado): ahí se muestra su ajuste guardado. */
+  /**
+   * La fila admite evaluación/aceptación cuando el creador la confirmó (tiene monto ajustado) o es una cadena nueva
+   * agregada: una cadena nueva se evalúa y acepta aunque el creador no la haya confirmado todavía.
+   */
   filaEvaluable(indice: number): boolean {
-    return this.filas()[indice].confirmado;
+    const fila = this.filas()[indice];
+    return fila.confirmado || fila.esNueva;
   }
 
   /** El ajuste de la evaluación se puede EDITAR solo si el evaluador está activo y la fila es evaluable. */
@@ -589,9 +636,9 @@ export class EstructuraGastosComponent {
     return this.evaluacionEditable && this.filaEvaluable(indice);
   }
 
-  /** Texto del ajuste de la evaluación de un año: el valor guardado si la fila es evaluable; si no, «S/ 0.00». */
+  /** Texto del ajuste de la evaluación de un año: el valor guardado si la fila es evaluable; si no, «0.00». */
   ajusteEvalTexto(indiceFila: number, indiceAnio: number): string {
-    return this.filaEvaluable(indiceFila) ? this.filas()[indiceFila].ajusteEval[indiceAnio] : 'S/ 0.00';
+    return this.filaEvaluable(indiceFila) ? this.filas()[indiceFila].ajusteEval[indiceAnio] : '0.00';
   }
 
   filaConfirmadaEval(indice: number): boolean {
@@ -666,14 +713,14 @@ export class EstructuraGastosComponent {
   /** Copia a «Ajuste de la evaluación» el ajuste que puso el creador en los tres años, en las filas evaluables. */
   private copiarAjusteEntidad(): void {
     this.actualizarFilas((lista) =>
-      lista.map((e) => (e.confirmado ? { ...e, ajusteEval: [...e.ajuste], confirmadoEval: false } : e)),
+      lista.map((e) => (e.confirmado || e.esNueva ? { ...e, ajusteEval: [...e.ajuste], confirmadoEval: false } : e)),
     );
   }
 
   /** Limpia el «Ajuste de la evaluación» de los tres años en las filas evaluables. */
   private limpiarEvaluacion(): void {
     this.actualizarFilas((lista) =>
-      lista.map((e) => (e.confirmado ? { ...e, ajusteEval: this.anios.map(() => ''), confirmadoEval: false } : e)),
+      lista.map((e) => (e.confirmado || e.esNueva ? { ...e, ajusteEval: this.anios.map(() => ''), confirmadoEval: false } : e)),
     );
   }
 
@@ -691,7 +738,7 @@ export class EstructuraGastosComponent {
   /** Totales del ajuste de la evaluación por año. */
   readonly totalesAjusteEval = computed(() => {
     const estados = this.filas();
-    return this.anios.map((_, i) => formatoMonto(totalColumna(estados.map((e) => this.parseAjuste(e.ajusteEval[i])))));
+    return this.anios.map((_, i) => this.formatoAjusteTotal(totalColumna(estados.map((e) => this.parseAjuste(e.ajusteEval[i])))));
   });
 
   /** Totales del monto ajustado de la evaluación por año: solo las filas con evaluación confirmada. */
@@ -707,4 +754,122 @@ export class EstructuraGastosComponent {
       ),
     );
   });
+
+  // ── Aceptación (columnas del aprobador: ajuste y monto ajustado de la aceptación) ───────────
+  /** El ajuste de la aceptación se puede EDITAR solo si el aprobador está activo y la fila es aceptable (creador la confirmó). */
+  ajusteAceptHabilitado(indice: number): boolean {
+    return this.aceptacionEditable && this.filaEvaluable(indice);
+  }
+
+  /** Texto del ajuste de la aceptación de un año: el valor guardado si la fila es aceptable; si no, «0.00». */
+  ajusteAceptTexto(indiceFila: number, indiceAnio: number): string {
+    return this.filaEvaluable(indiceFila) ? this.filas()[indiceFila].ajusteAcept[indiceAnio] : '0.00';
+  }
+
+  filaConfirmadaAcept(indice: number): boolean {
+    return this.filas()[indice].confirmadoAcept;
+  }
+
+  /** Se puede confirmar/limpiar la aceptación cuando su ajuste está habilitado. */
+  puedeConfirmarAcept(indice: number): boolean {
+    return this.ajusteAceptHabilitado(indice);
+  }
+
+  onAjusteAceptChange(indiceFila: number, indiceAnio: number, valor: string | number | string[]): void {
+    const texto = this.formatearAjusteEnVivo(String(valor ?? ''));
+    this.actualizarFilas((lista) =>
+      lista.map((e, i) => {
+        if (i !== indiceFila) return e;
+        const ajusteAcept = e.ajusteAcept.map((v, k) => (k === indiceAnio ? texto : v));
+        return { ...e, ajusteAcept, confirmadoAcept: false };
+      }),
+    );
+  }
+
+  onAjusteAceptBlur(indiceFila: number, indiceAnio: number): void {
+    if (!this.ajusteAceptHabilitado(indiceFila)) return;
+    const n = this.parseAjuste(this.filas()[indiceFila].ajusteAcept[indiceAnio]);
+    const texto = n === null ? '' : this.formatoNumero(n);
+    this.actualizarFilas((lista) =>
+      lista.map((e, i) => (i === indiceFila ? { ...e, ajusteAcept: e.ajusteAcept.map((v, k) => (k === indiceAnio ? texto : v)) } : e)),
+    );
+  }
+
+  signoAjusteAcept(indiceFila: number, indiceAnio: number): 'eg-ajuste--pos' | 'eg-ajuste--neg' | '' {
+    if (!this.filaEvaluable(indiceFila)) return '';
+    const n = this.parseAjuste(this.filas()[indiceFila].ajusteAcept[indiceAnio]);
+    if (n === null || n === 0) return '';
+    return n > 0 ? 'eg-ajuste--pos' : 'eg-ajuste--neg';
+  }
+
+  onConfirmarAcept(indice: number): void {
+    if (!this.puedeConfirmarAcept(indice)) return;
+    this.actualizarFilas((lista) => lista.map((e, i) => (i === indice ? { ...e, confirmadoAcept: true } : e)));
+  }
+
+  onQuitarAcept(indice: number): void {
+    this.actualizarFilas((lista) =>
+      lista.map((e, i) => (i === indice ? { ...e, ajusteAcept: this.anios.map(() => ''), confirmadoAcept: false } : e)),
+    );
+  }
+
+  /**
+   * Monto ajustado de la aceptación de una celda: vacío salvo que la aceptación esté confirmada; entonces parte de la
+   * asignación presupuestaria (la misma columna que usan el creador y el evaluador) y le suma el ajuste de la aceptación.
+   */
+  montoAjustadoAceptTexto(indiceFila: number, indiceAnio: number): string {
+    const fila = this.filas()[indiceFila];
+    if (!fila.confirmadoAcept) return '';
+    const aceptAjuste = this.parseAjuste(fila.ajusteAcept[indiceAnio]);
+    return formatoMonto(montoAjustadoAnio(fila.asignacion[indiceAnio], aceptAjuste));
+  }
+
+  /** Totales del ajuste de la aceptación por año. */
+  readonly totalesAjusteAcept = computed(() => {
+    const estados = this.filas();
+    return this.anios.map((_, i) => this.formatoAjusteTotal(totalColumna(estados.map((e) => this.parseAjuste(e.ajusteAcept[i])))));
+  });
+
+  /** Totales del monto ajustado de la aceptación por año: solo las filas con aceptación confirmada. */
+  readonly totalesMontoAjustadoAcept = computed(() => {
+    const estados = this.filas();
+    return this.anios.map((_, i) =>
+      formatoMonto(
+        totalColumna(
+          estados.map((e) =>
+            e.confirmadoAcept ? montoAjustadoAnio(e.asignacion[i], this.parseAjuste(e.ajusteAcept[i])) : null,
+          ),
+        ),
+      ),
+    );
+  });
+
+  // ── Menú ⋮ del grupo «Ajuste de la aceptación» (solo el aprobador) ───────────
+  /** Opciones del menú ⋮: copiar el ajuste que puso el creador (entidad/pliego) o el que puso el evaluador (evaluación). */
+  readonly opcionesAcept: MenuItem[] = [
+    { label: 'Copiar ajuste de la entidad/pliego', value: 'copiar-creador', icon: 'content_copy' },
+    { label: 'Copiar ajuste de la evaluación', value: 'copiar-evaluador', icon: 'content_copy' },
+  ];
+  /** Menú ⋮ abierto: su posición en pantalla (overlay fijo para que el scroll no lo recorte). */
+  readonly menuAcept = signal<{ left: number; top: number } | null>(null);
+
+  abrirMenuAcept(event: MouseEvent): void {
+    const boton = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const ancho = 280;
+    const left = Math.max(8, Math.min(boton.left, (document.documentElement.clientWidth || window.innerWidth) - ancho - 8));
+    this.menuAcept.set({ left, top: boton.bottom + 4 });
+  }
+
+  onOpcionAcept(valor: string): void {
+    if (valor === 'copiar-creador') this.copiarAjusteDesde('ajuste');
+    else if (valor === 'copiar-evaluador') this.copiarAjusteDesde('ajusteEval');
+    this.menuAcept.set(null);
+  }
+
+  /** Copia a «Ajuste de la aceptación» el ajuste del origen elegido (el del creador o el del evaluador), en las filas aceptables. */
+  private copiarAjusteDesde(origen: 'ajuste' | 'ajusteEval'): void {
+    this.actualizarFilas((lista) =>
+      lista.map((e) => (e.confirmado || e.esNueva ? { ...e, ajusteAcept: [...e[origen]], confirmadoAcept: false } : e)),
+    );
+  }
 }

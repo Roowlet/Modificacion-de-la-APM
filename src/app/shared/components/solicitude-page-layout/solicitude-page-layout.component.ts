@@ -67,6 +67,9 @@ import { SolicitudeHeaderComponent, SolicitudeHeaderRole, SolicitudeHeaderState 
           [saveDisabled]="saveDisabled"
           [verifyDisabled]="verifyDisabled"
           [validateDisabled]="validateDisabled"
+          [approveDisabled]="approveDisabled"
+          [approveLabel]="approveLabel"
+          [hideReject]="hideReject"
           [loading]="loading"
           (returned)="returned.emit()"
           (canceled)="canceled.emit()"
@@ -105,6 +108,12 @@ export class SolicitudePageLayoutComponent {
   @Input() saveDisabled = false;
   @Input() verifyDisabled = false;
   @Input() validateDisabled = false;
+  /** Deshabilita «Aprobar»/«Aceptar» hasta completar la aceptación de la grilla y el detalle/sustento. */
+  @Input() approveDisabled = false;
+  /** Etiqueta del botón de aprobación (p. ej. «Aceptar» para la modificación de la APM). */
+  @Input() approveLabel = 'Aprobar';
+  /** Oculta «Rechazar» en el header (el aprobador de la modificación de la APM solo observa o acepta). */
+  @Input() hideReject = false;
   @Input() trayMenuOpen = false;
   @Input() floatingPanelOpen = false;
   @Input() loading = false;

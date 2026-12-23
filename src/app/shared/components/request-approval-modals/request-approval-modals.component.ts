@@ -125,6 +125,20 @@ import { SnackbarComponent, SnackbarVariant } from '../../ui/snackbar/snackbar.c
     />
 
     <siaf-modal
+      variant="accept"
+      [open]="acceptOpen"
+      confirmVariant="primary"
+      [reason]="reason"
+      reasonLabel="Comentario de Determinación de la Aceptación"
+      [reasonMaxLength]="200"
+      [confirmDisabled]="saving || reason.trim().length === 0"
+      (reasonChange)="reasonChange.emit($event)"
+      (canceled)="approvalClosed.emit()"
+      (closed)="approvalClosed.emit()"
+      (confirmed)="acceptConfirmed.emit()"
+    />
+
+    <siaf-modal
       variant="observe"
       [open]="observeOpen"
       confirmVariant="primary"
@@ -179,6 +193,7 @@ export class RequestApprovalModalsComponent {
   @Input() verifyOpen = false;
   @Input() deleteOpen = false;
   @Input() approveOpen = false;
+  @Input() acceptOpen = false;
   @Input() validateOpen = false;
   @Input() observeOpen = false;
   @Input() rejectOpen = false;
@@ -212,6 +227,7 @@ export class RequestApprovalModalsComponent {
   @Output() verifyConfirmed = new EventEmitter<void>();
   @Output() deleteConfirmed = new EventEmitter<void>();
   @Output() approveConfirmed = new EventEmitter<void>();
+  @Output() acceptConfirmed = new EventEmitter<void>();
   @Output() validateConfirmed = new EventEmitter<void>();
   @Output() observeConfirmed = new EventEmitter<void>();
   @Output() rejectConfirmed = new EventEmitter<void>();

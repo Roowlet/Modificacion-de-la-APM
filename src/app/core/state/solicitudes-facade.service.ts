@@ -315,8 +315,8 @@ export class SolicitudesFacadeService {
   eliminar(id: string): Observable<void> {
     return this.cambiarEstadoYRefrescar(id, 'ELIMINADO');
   }
-  aprobar(id: string): Observable<void> {
-    return this.cambiarEstadoYRefrescar(id, 'APROBADO');
+  aprobar(id: string, comentario?: string): Observable<void> {
+    return this.cambiarEstadoYRefrescar(id, 'APROBADO', comentario);
   }
   observar(id: string, comentario: string): Observable<void> {
     return this.cambiarEstadoYRefrescar(id, 'OBSERVADO', comentario);

@@ -110,6 +110,16 @@ export type DocumentsRecordsConfig = {
   // 'aprobar'   = rol APROBADOR (selecciona Verificados y aprueba)
   accionPrincipal?: 'verificar' | 'aprobar';
   /**
+   * Estados que ve el APROBADOR en su bandeja (reemplaza la lista por defecto
+   * `[Verificado, Aprobado, Observado, Rechazado]`). Un proceso con evaluador
+   * entre el creador y el aprobador (p. ej. Modificación de la APM) lo usa para
+   * mostrar los documentos `Validado` —los que traen el trabajo del evaluador y
+   * están listos para aceptar— y ocultar los `Verificado`, que aún no evaluó el
+   * evaluador. Las etiquetas deben coincidir con las que pinta la fila (p. ej.
+   * «Aceptado» cuando el proceso renombra el documento aprobado).
+   */
+  approverVisibleStatuses?: string[];
+  /**
    * Proceso de solo consulta: sin botón "+Crear documento" ni acción
    * principal (Verificar/Aprobar), y sin filtrar las filas por los
    * estados del rol. Útil para procesos cuyos documentos genera un
